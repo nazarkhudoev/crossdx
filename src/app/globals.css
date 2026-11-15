@@ -1,0 +1,70 @@
+@import "tailwindcss";
+
+/* CrossDx design tokens, named after the styles in the Figma file. */
+@theme {
+  --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Roboto", "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+
+  --color-canvas: #ffffff;
+  --color-ink: #202e27; /* Text/Primary */
+  --color-body: #4d5954; /* Text/Body */
+  --color-muted: #74817a; /* Text/Muted */
+  --color-line: #e5ebe7; /* Border/Default */
+  --color-line-strong: #e2e8e4; /* Border/Strong */
+  --color-action: #245846; /* Action/Primary */
+  --color-action-hover: #1d4a3a;
+  --color-teal: #087f83; /* Extended/Teal-action */
+  --color-teal-heading: #174b50; /* Extended/Teal-heading */
+  --color-teal-surface: #eff6f6; /* Extended/Teal-surface */
+  --color-subtle: #f4f7f5; /* Surface/Subtle */
+  --color-selected: #edf4ef; /* Surface/Selected */
+  --color-badge: #f0f5f2; /* Surface/Badge */
+  --color-icon-surface: #f1f5f2;
+  --color-success-surface: #eaf5ee; /* Status/Success-surface */
+  --color-link: #385cd8; /* Extended/Blue-selection */
+  --color-link-surface: #eef2ff; /* Extended/Blue-surface */
+  --color-brand-blue: #005cd7;
+  --color-danger: #c0392b;
+  --color-danger-surface: #fdf3f2;
+  --color-danger-line: #f3d0cc;
+  --color-viewer: #34443c;
+  --color-viewer-canvas: #e9eeeb;
+
+  --shadow-onboarding: 0 12px 40px 0 rgb(35 60 100 / 0.06); /* Elevation/Onboarding */
+  --shadow-paper: 0 2px 10px 0 rgb(38 59 39 / 0.07);
+}
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+  body {
+    background: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+  }
+  button:not(:disabled),
+  summary,
+  select,
+  label[for] {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-action);
+    outline-offset: 2px;
+  }
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--color-muted);
+  }
+}
+
+/* Form fields that sit inside a styled wrapper carry no chrome of their own. */
+@utility field-reset {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  outline: none;
+  min-width: 0;
+}
