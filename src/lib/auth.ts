@@ -16,6 +16,9 @@ export const auth = betterAuth({
       verification: schema.verification,
     },
   }),
+  // Staff sign in with email and password. Their accounts are only made from an
+  // admin's invitation (see services/staff.ts), so signing up this way is off.
+  emailAndPassword: { enabled: true, disableSignUp: true, minPasswordLength: 10, maxPasswordLength: 128 },
   plugins: [
     phoneNumber({
       otpLength: OTP_LENGTH,

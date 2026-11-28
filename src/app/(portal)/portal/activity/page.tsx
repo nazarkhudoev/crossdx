@@ -1,4 +1,4 @@
-import { Activity as ActivityIcon, FileText, Share2, UserRound } from "lucide-react";
+import { Activity as ActivityIcon, CreditCard, FileText, FolderOpen, Share2, UserRound } from "lucide-react";
 import type { Metadata } from "next";
 import { EmptyState, WorkspaceHeader } from "@/components/portal/workspace-header";
 import { db } from "@/lib/db";
@@ -11,6 +11,8 @@ export const metadata: Metadata = { title: "Activity" };
 function iconFor(type: string) {
   if (type.startsWith("record.")) return <FileText size={18} strokeWidth={1.75} />;
   if (type.startsWith("share.")) return <Share2 size={18} strokeWidth={1.75} />;
+  if (type.startsWith("payment.")) return <CreditCard size={18} strokeWidth={1.75} />;
+  if (type.startsWith("case.")) return <FolderOpen size={18} strokeWidth={1.75} />;
   return <UserRound size={18} strokeWidth={1.75} />;
 }
 

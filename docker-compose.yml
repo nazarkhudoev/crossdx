@@ -11,6 +11,10 @@ services:
       UPLOAD_DIR: /data/uploads
       SMS_PROVIDER: dev
       SMS_DEV_SHOW_CODE: "true"
+      PAYMENT_PROVIDER: test
+      # Set to "anthropic" and add ANTHROPIC_API_KEY to a .env file to summarise reports.
+      SUMMARY_PROVIDER: ${SUMMARY_PROVIDER:-none}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       # File-change detection for a project mounted from Windows.
       WATCHPACK_POLLING: "true"
     volumes:

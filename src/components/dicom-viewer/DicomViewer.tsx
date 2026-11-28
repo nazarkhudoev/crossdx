@@ -1,0 +1,160 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { initCornerstone } from "@/lib/dicom-viewer/dicom/cornerstone-init";
+import { fromFileList } from "@/lib/dicom-viewer/dicom/file-sources";
+import { viewer } from "@/lib/dicom-viewer/state/viewer-state";
+import { closeAll, importRemote, importSources } from "@/lib/dicom-viewer/viewer/actions";
+import type { ViewerSource } from "@/lib/dicom-viewer/types/source";
+import { installShortcuts } from "@/lib/dicom-viewer/viewer/keyboard-shortcuts";
+import { setRerender, watchMeasurements } from "@/lib/dicom-viewer/viewer/measurements";
+import { ensureToolGroups } from "@/lib/dicom-viewer/viewer/tool-manager";
+import { destroyEngine, getEngine } from "@/lib/dicom-viewer/viewer/rendering-engine";
+import { FileDropzone } from "./FileDropzone";
+import { MeasurementPanel } from "./MeasurementPanel";
+import { MetadataPanel } from "./MetadataPanel";
+import { SeriesBrowser } from "./SeriesBrowser";
+import { ShortcutHelp } from "./ShortcutHelp";
+import { StatusBar } from "./StatusBar";
+import { TextPrompt } from "./TextPrompt";
+import { ViewerToolbar } from "./ViewerToolbar";
+import { ViewportGrid } from "./ViewportGrid";
+import { cx, formatBytes } from "./ui";
+
+/**
+ * The standalone DICOM viewer: toolbar, series browser, viewports, details
+ * panel and status bar. Images are opened from the user's computer and stay in
+ * the browser.
+ */
+export function DicomViewer({ source }: { source?: ViewerSource } = {}) {
+  const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
+  const [failure, setFailure] = useState<string | null>(null);
+  const filesInput = useRef<HTMLInputElement>(null);
+  const folderInput = useRef<HTMLInputElement>(null);
+  const empty = viewer.use((s) => s.studies.length === 0 && !s.importing && !s.downloading) && !source;
+  const downloading = viewer.use((s) => s.downloading);
+  const leftOpen = viewer.use((s) => s.leftOpen);
+  const rightOpen = viewer.use((s) => s.rightOpen);
+  const rightTab = viewer.use((s) => s.rightTab);
+  const measurementCount = viewer.use((s) => s.measurements.length);
+
+  useEffect(() => {
+    let cancelled = false;
+    let cleanup: Array<() => void> = [];
+    initCornerstone()
+      .then(() => {
+        if (cancelled) return;
+        ensureToolGroups();
+        getEngine();
+        setRerender(() => getEngine().render());
+        cleanup = [installShortcuts(), watchMeasurements()];
+        // A handle for automated browser tests during development.
+        if (process.env.NODE_ENV !== "production") Object.assign(window, { __dicomViewer: { engine: getEngine(), viewer } });
+        setState("ready");
+        if (source) {
+          viewer.set({ source });
+          void importRemote(source.files, source.initialSeriesUid);
+        }
+      })
+      .catch((e: unknown) => {
+        if (cancelled) return;
+        setFailure(e instanceof Error ? e.message : String(e));
+        setState("failed");
+      });
+    return () => {
+      cancelled = true;
+      cleanup.forEach((f) => f());
+    };
+  }, []);
+
+  // Free everything when leaving the page.
+  useEffect(
+    () => () => {
+      closeAll();
+      viewer.set({ source: null });
+      destroyEngine();
+    },
+    [],
+  );
+
+  // Folder chooser attributes aren't in React's types.
+  useEffect(() => {
+    folderInput.current?.setAttribute("webkitdirectory", "");
+    folderInput.current?.setAttribute("directory", "");
+  }, [state]);
+
+  if (state === "failed")
+    return (
+      <div className="flex h-dvh items-center justify-center bg-zinc-950 p-6 text-center text-sm text-zinc-300">
+        <div>
+          <p className="font-semibold text-zinc-100">The viewer couldn&apos;t start.</p>
+          <p className="mt-1 text-zinc-400">{failure}</p>
+          <p className="mt-3 text-xs text-zinc-500">It needs a browser with WebGL 2 (a current Chrome, Edge, Firefox or Safari) and hardware acceleration turned on.</p>
+        </div>
+      </div>
+    );
+  if (state === "loading") return <div className="flex h-dvh items-center justify-center bg-zinc-950 text-sm text-zinc-400">Starting the viewer…</div>;
+
+  const openFiles = () => filesInput.current?.click();
+  const openFolder = () => folderInput.current?.click();
+  const onChosen = (list: FileList | null) => {
+    if (list?.length) void importSources(fromFileList(list));
+  };
+
+  return (
+    <div className="relative flex h-dvh flex-col overflow-hidden bg-zinc-950 text-zinc-200" data-dicom-viewer>
+      <ViewerToolbar onOpenFiles={openFiles} onOpenFolder={openFolder} />
+      <div className="flex min-h-0 flex-1">
+        <aside className={cx("shrink-0 border-r border-white/10 bg-zinc-925 bg-[#111317]", leftOpen ? "w-72" : "hidden")} aria-label="Series browser">
+          <SeriesBrowser onOpenFolder={openFolder} />
+        </aside>
+        <main className="relative min-w-0 flex-1 bg-black">
+          <FileDropzone empty={empty} onOpenFiles={openFiles} onOpenFolder={openFolder} disabled={!!source}>
+            <ViewportGrid />
+          </FileDropzone>
+          {downloading && (
+            <div className="absolute inset-0 z-30 flex items-center justify-center bg-zinc-950/90" role="status" aria-live="polite">
+              <div className="w-72 text-center text-[13px] text-zinc-300">
+                <p className="font-medium text-zinc-100">Loading the images…</p>
+                <p className="mt-1 tabular-nums text-zinc-400">
+                  {downloading.done} of {downloading.total} files · {formatBytes(downloading.bytes)}
+                </p>
+                <div className="mt-3 h-1.5 overflow-hidden rounded bg-white/10">
+                  <div className="h-full bg-teal-400 transition-[width]" style={{ width: `${(downloading.done / Math.max(1, downloading.total)) * 100}%` }} />
+                </div>
+              </div>
+            </div>
+          )}
+        </main>
+        <aside className={cx("flex shrink-0 flex-col border-l border-white/10 bg-[#111317]", rightOpen ? "w-80" : "hidden")} aria-label="Details">
+          <div className="flex h-9 shrink-0 border-b border-white/10 text-[12px]" role="tablist">
+            {(
+              [
+                ["metadata", "Image details"],
+                ["measurements", `Measurements${measurementCount ? ` (${measurementCount})` : ""}`],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={rightTab === id}
+                onClick={() => viewer.set({ rightTab: id })}
+                className={cx("flex-1 border-b-2 px-2", rightTab === id ? "border-teal-400 text-zinc-100" : "border-transparent text-zinc-400 hover:text-zinc-200")}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {rightTab === "metadata" ? <MetadataPanel /> : <MeasurementPanel />}
+        </aside>
+      </div>
+      <StatusBar />
+      <ShortcutHelp />
+      <TextPrompt />
+      <input ref={filesInput} type="file" multiple hidden onChange={(e) => (onChosen(e.target.files), (e.target.value = ""))} aria-label="Choose DICOM files" />
+      <input ref={folderInput} type="file" multiple hidden onChange={(e) => (onChosen(e.target.files), (e.target.value = ""))} aria-label="Choose a folder of DICOM files" />
+      <noscript>The viewer needs JavaScript.</noscript>
+    </div>
+  );
+}

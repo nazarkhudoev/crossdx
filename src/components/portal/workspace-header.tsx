@@ -1,9 +1,9 @@
 import { ChevronRight, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 
-export function WorkspaceHeader({ page }: { page: string }) {
+export function WorkspaceHeader({ page, className = "lg:px-[40px]" }: { page: string; className?: string }) {
   return (
-    <div className="flex h-[76px] shrink-0 items-center justify-between border-b border-line px-[20px] lg:px-[40px]">
+    <div className={`flex h-[76px] shrink-0 items-center justify-between border-b border-line bg-white px-[20px] ${className}`}>
       <nav aria-label="Breadcrumb" className="flex items-center gap-[12px] text-[13px] leading-[20px]">
         <Link href="/portal" className="text-muted hover:text-ink">
           Patient portal

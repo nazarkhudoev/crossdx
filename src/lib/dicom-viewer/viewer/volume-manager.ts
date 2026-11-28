@@ -1,0 +1,138 @@
+import { Enums, cache, eventTarget, setVolumesForViewports, volumeLoader, type Types } from "@cornerstonejs/core";
+import type { Series } from "../types/series";
+import { MPR_VIEWPORT_IDS, viewer, type BlendMode } from "../state/viewer-state";
+import { getEngine } from "./rendering-engine";
+import { getViewport } from "./viewport-manager";
+
+/*
+ * Real volume reconstruction: a series' slices are loaded into one 3D image
+ * by Cornerstone's streaming volume loader, then resliced on the GPU for the
+ * axial, coronal and sagittal views (with optional maximum, minimum or average
+ * intensity projection over a slab) and ray-cast for 3D rendering.
+ */
+
+const VOLUME_SCHEME = "cornerstoneStreamingImageVolume";
+
+export const volumeIdFor = (series: Series) => `${VOLUME_SCHEME}:dv-${hash(series.key)}`;
+
+function hash(text: string) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+  return (h >>> 0).toString(36);
+}
+
+export const VOLUME_PRESETS_CT = ["CT-Bone", "CT-Soft-Tissue", "CT-Lung", "CT-Chest-Vessels", "CT-Cardiac", "CT-MIP", "CT-Muscle", "CT-Fat", "CT-AAA"] as const;
+export const VOLUME_PRESETS_MR = ["MR-Default", "MR-Angio", "MR-MIP", "MR-T2-Brain"] as const;
+
+let progressListener: ((e: Event) => void) | null = null;
+
+/** Creates (or reuses) the volume for a series and starts streaming its slices. */
+const creating = new Map<string, Promise<string>>();
+
+export function ensureVolume(series: Series): Promise<string> {
+  const volumeId = volumeIdFor(series);
+  if (cache.getVolume(volumeId)) return Promise.resolve(volumeId);
+  let p = creating.get(volumeId);
+  if (!p) {
+    p = createVolume(series, volumeId).finally(() => creating.delete(volumeId));
+    creating.set(volumeId, p);
+  }
+  return p;
+}
+
+async function createVolume(series: Series, volumeId: string): Promise<string> {
+  const volume = await volumeLoader.createAndCacheVolume(volumeId, { imageIds: series.imageIds });
+  const total = series.imageIds.length;
+  let loaded = 0;
+  viewer.set({ volumeLoading: { loaded, total } });
+  if (progressListener) eventTarget.removeEventListener(Enums.Events.IMAGE_VOLUME_LOADING_COMPLETED, progressListener);
+  const onImage = (e: Event) => {
+    const d = (e as CustomEvent<{ volumeId?: string }>).detail;
+    if (d?.volumeId !== volumeId) return;
+    loaded = Math.min(total, loaded + 1);
+    viewer.set({ volumeLoading: loaded >= total ? null : { loaded, total } });
+  };
+  const onDone = (e: Event) => {
+    const d = (e as CustomEvent<{ volumeId?: string }>).detail;
+    if (d?.volumeId !== volumeId) return;
+    viewer.set({ volumeLoading: null });
+    eventTarget.removeEventListener(Enums.Events.IMAGE_VOLUME_MODIFIED, onImage);
+    eventTarget.removeEventListener(Enums.Events.IMAGE_VOLUME_LOADING_COMPLETED, onDone);
+  };
+  progressListener = onDone;
+  eventTarget.addEventListener(Enums.Events.IMAGE_VOLUME_MODIFIED, onImage);
+  eventTarget.addEventListener(Enums.Events.IMAGE_VOLUME_LOADING_COMPLETED, onDone);
+  (volume as unknown as { load: () => void }).load();
+  return volumeId;
+}
+
+export async function showMpr(series: Series, viewportIds: string[]) {
+  const volumeId = await ensureVolume(series);
+  await setVolumesForViewports(getEngine(), [{ volumeId }], viewportIds);
+  for (const id of viewportIds) getViewport(id)?.render();
+  return volumeId;
+}
+
+export async function show3d(series: Series, viewportId: string, preset: string) {
+  const volumeId = await ensureVolume(series);
+  await setVolumesForViewports(getEngine(), [{ volumeId }], [viewportId]);
+  const v = getViewport(viewportId) as Types.IVolumeViewport | undefined;
+  if (!v) return;
+  v.setProperties({ preset });
+  v.resetCamera();
+  v.render();
+}
+
+export function set3dPreset(viewportId: string, preset: string) {
+  const v = getViewport(viewportId) as Types.IVolumeViewport | undefined;
+  if (!v) return;
+  v.setProperties({ preset });
+  v.render();
+}
+
+const BLEND: Record<BlendMode, Enums.BlendModes> = {
+  composite: Enums.BlendModes.COMPOSITE,
+  mip: Enums.BlendModes.MAXIMUM_INTENSITY_BLEND,
+  minip: Enums.BlendModes.MINIMUM_INTENSITY_BLEND,
+  average: Enums.BlendModes.AVERAGE_INTENSITY_BLEND,
+};
+
+/** Projection over a slab for the three planes. A thickness of 0 shows single slices. */
+export function setProjection(mode: BlendMode, slabThickness: number) {
+  for (const id of [MPR_VIEWPORT_IDS.axial, MPR_VIEWPORT_IDS.coronal, MPR_VIEWPORT_IDS.sagittal]) {
+    const v = getViewport(id) as Types.IVolumeViewport | undefined;
+    if (!v) continue;
+    v.setBlendMode(BLEND[mode]);
+    if (mode === "composite" || slabThickness <= 0) v.resetSlabThickness();
+    else v.setSlabThickness(slabThickness);
+    v.render();
+  }
+}
+
+/** 3D camera to a standard direction. */
+export function orient3d(viewportId: string, view: "anterior" | "posterior" | "left" | "right" | "superior" | "inferior") {
+  const v = getViewport(viewportId) as Types.IVolumeViewport | undefined;
+  if (!v) return;
+  const dirs: Record<typeof view, { normal: Types.Point3; up: Types.Point3 }> = {
+    anterior: { normal: [0, -1, 0], up: [0, 0, 1] },
+    posterior: { normal: [0, 1, 0], up: [0, 0, 1] },
+    left: { normal: [1, 0, 0], up: [0, 0, 1] },
+    right: { normal: [-1, 0, 0], up: [0, 0, 1] },
+    superior: { normal: [0, 0, 1], up: [0, -1, 0] },
+    inferior: { normal: [0, 0, -1], up: [0, 1, 0] },
+  };
+  const { normal, up } = dirs[view];
+  const camera = v.getCamera();
+  const focal = camera.focalPoint!;
+  const distance = Math.hypot(...camera.position!.map((p, i) => p - focal[i]!));
+  v.setCamera({ viewPlaneNormal: normal, viewUp: up, position: [focal[0] + normal[0] * distance, focal[1] + normal[1] * distance, focal[2] + normal[2] * distance] });
+  v.resetCamera({ resetPan: true, resetZoom: true, resetToCenter: true } as never);
+  v.setCamera({ viewPlaneNormal: normal, viewUp: up });
+  v.render();
+}
+
+export function releaseVolume(series: Series | null) {
+  if (!series) return;
+  const id = volumeIdFor(series);
+  if (cache.getVolume(id)) cache.removeVolumeLoadObject(id);
+}

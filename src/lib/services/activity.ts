@@ -8,7 +8,19 @@ export type ActivityType =
   | "record.updated"
   | "record.deleted"
   | "share.created"
-  | "share.revoked";
+  | "share.revoked"
+  | "payment.succeeded"
+  | "request.created"
+  | "request.submitted"
+  | "request.cancelled"
+  | "case.created"
+  | "case.paid"
+  | "case.review_started"
+  | "case.reviewed"
+  | "case.completed"
+  | "case.cancelled"
+  | "case.refunded"
+  | "case.answered";
 
 /** Writes one audit entry. Call it inside the same transaction as the change it describes. */
 export async function recordActivity(

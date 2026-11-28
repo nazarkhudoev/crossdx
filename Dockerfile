@@ -9,4 +9,6 @@ RUN npm ci
 COPY . .
 
 EXPOSE 3000
-CMD ["sh", "-c", "npm run db:migrate && npm run dev"]
+# Install first: node_modules lives in a Docker volume, so packages added to
+# package.json after the first build would otherwise be missing.
+CMD ["sh", "-c", "npm install --no-audit --no-fund && npm run db:migrate && npm run dev"]

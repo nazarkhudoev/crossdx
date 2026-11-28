@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PAYMENT_METHODS } from "@/lib/domain/payments";
 import { GENDERS, LANGUAGES } from "@/lib/domain/profile";
 import { RECORD_CATEGORIES } from "@/lib/domain/records";
 import { SHARE_DURATIONS_DAYS } from "@/lib/domain/shares";
@@ -51,6 +52,32 @@ export const createShareSchema = z.object({
     .number()
     .refine((v) => (SHARE_DURATIONS_DAYS as readonly number[]).includes(v), "Choose how long to share"),
   recordIds: z.array(z.uuid()).min(1, "Select at least one record").max(100),
+});
+
+/** What the checkout form sends. There is no field for a card number or security code. */
+export const paymentSchema = z
+  .object({
+    method: z.enum(PAYMENT_METHODS, "Choose a payment method"),
+    receiptEmail: z.email("Enter a valid email for your receipt").max(254),
+    cardName: z.string().trim().max(120),
+    cardBrand: z.enum(["visa", "mastercard"]).optional(),
+    cardLast4: z.string().regex(/^\d{4}$/).optional(),
+    cardExpMonth: z.coerce.number().int().min(1).max(12).optional(),
+    cardExpYear: z.coerce.number().int().min(2000).max(2100).optional(),
+    postalCode: z.string().trim().max(10),
+  })
+  .superRefine((value, ctx) => {
+    if (value.method !== "card") return;
+    if (value.cardName.length < 2) ctx.addIssue({ code: "custom", path: ["cardName"], message: "Enter the name shown on the card" });
+    if (!value.cardBrand || !value.cardLast4 || !value.cardExpMonth || !value.cardExpYear) {
+      ctx.addIssue({ code: "custom", path: ["card"], message: "Enter your card details" });
+    }
+    if (value.postalCode.length < 2) ctx.addIssue({ code: "custom", path: ["postalCode"], message: "Enter your billing ZIP or postal code" });
+  });
+
+export const caseQuestionsSchema = z.object({
+  reason: z.string().trim().min(3, "Tell the experts why you want a second opinion").max(5000),
+  questions: z.array(z.string().trim().max(1000, "Keep each question under 1,000 characters")).max(10),
 });
 
 export type ProfileInput = z.infer<typeof profileSchema>;

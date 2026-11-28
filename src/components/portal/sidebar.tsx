@@ -1,26 +1,27 @@
 "use client";
 
-import { Activity, LayoutDashboard, LockKeyhole, LogOut, MessagesSquare, Share2, Stethoscope, UserRound } from "lucide-react";
+import { Activity, CreditCard, LayoutDashboard, LockKeyhole, LogOut, MessagesSquare, Share2, Stethoscope, UserRound } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOutAction } from "@/app/actions";
 
 const ITEMS = [
-  { href: "/portal", label: "Overview", icon: LayoutDashboard, exact: true },
+  { href: "/portal", label: "Cases", icon: LayoutDashboard, exact: true },
   { href: "/portal/records", label: "Medical Records", icon: Stethoscope },
   { href: "/portal/sharing", label: "Sharing", icon: Share2 },
   { href: "/portal/second-opinions", label: "Second Opinions", icon: MessagesSquare },
+  { href: "/portal/payments", label: "Payments", icon: CreditCard },
   { href: "/portal/activity", label: "Activity", icon: Activity },
   { href: "/portal/profile", label: "Profile", icon: UserRound },
 ];
 
-export function Sidebar() {
+export function Sidebar({ unread = 0 }: { unread?: number }) {
   const pathname = usePathname();
 
   return (
     <aside className="flex shrink-0 flex-col border-line bg-white px-[16px] pt-[20px] pb-[16px] max-lg:border-b lg:sticky lg:top-0 lg:h-screen lg:w-[256px] lg:border-r lg:px-[24px] lg:pt-[40px] lg:pb-[28px]">
       <Link href="/portal" className="flex flex-col gap-[7px] pl-[16px]">
-        <span className="text-[27px] leading-[34px] tracking-[-1.1px] text-action">CrossDx</span>
+        <span className="text-[27px] leading-[34px] font-extralight tracking-[-1.1px] text-action">CrossDx</span>
         <span className="text-[12px] leading-[18px] text-muted">Patient portal</span>
       </Link>
 
@@ -38,6 +39,12 @@ export function Sidebar() {
             >
               <Icon size={20} strokeWidth={1.75} className="shrink-0" />
               <span className="flex-1 whitespace-nowrap">{label}</span>
+              {href === "/portal" && unread > 0 && (
+                <span className="flex h-[20px] min-w-[20px] items-center justify-center rounded-full bg-[#926b27] px-[6px] text-[11px] leading-[16px] font-semibold text-white">
+                  <span className="sr-only">Unread notifications: </span>
+                  {unread}
+                </span>
+              )}
               {active && <span className="size-[5px] shrink-0 rounded-full bg-action max-lg:hidden" />}
             </Link>
           );

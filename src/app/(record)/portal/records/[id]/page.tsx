@@ -11,9 +11,11 @@ import { RecordViewer } from "@/components/portal/record-viewer";
 import { BackButton } from "@/components/ui/back-button";
 import { LinkButton } from "@/components/ui/button";
 import { db } from "@/lib/db";
+import { STATUS_LABELS } from "@/lib/domain/cases";
 import { CATEGORY_LABELS } from "@/lib/domain/records";
 import { fileTypeLabel, formatDateLong, formatFileSize, initials, plural } from "@/lib/format";
 import { getRecordForPatient } from "@/lib/queries/records";
+import { listCasesForRecord } from "@/lib/queries/cases";
 import { listSharesForRecord } from "@/lib/queries/shares";
 import { requirePatient } from "@/lib/session";
 
@@ -27,7 +29,7 @@ export default async function RecordPage({ params, searchParams }: Props) {
   const record = await getRecordForPatient(db, user.id, id);
   if (!record) notFound();
 
-  const shares = await listSharesForRecord(db, user.id, record.id);
+  const [shares, usedIn] = await Promise.all([listSharesForRecord(db, user.id, record.id), listCasesForRecord(db, user.id, record.id)]);
   const tab = query.tab === "insights" ? "insights" : "info";
   const editing = query.edit === "1";
   const base = `/portal/records/${record.id}`;
@@ -221,7 +223,28 @@ export default async function RecordPage({ params, searchParams }: Props) {
                     <Layers size={20} strokeWidth={1.75} />
                     Used in
                   </h2>
-                  <p className="text-[13px] leading-[20px] text-body">This record is not part of a second opinion request.</p>
+                  {usedIn.length === 0 ? (
+                    <p className="text-[13px] leading-[20px] text-body">This record is not part of a second opinion request.</p>
+                  ) : (
+                    <ul className="flex flex-col gap-[14px]">
+                      {usedIn.map((c) => (
+                        <li key={c.id}>
+                          <Link href={c.status === "draft" ? "/portal" : `/portal/cases/${c.id}`} className="flex items-center gap-[14px] rounded-[8px] hover:bg-subtle/60">
+                            <span className="flex h-[40px] w-[38px] shrink-0 items-center justify-center rounded-[8px] bg-badge text-action">
+                              <Layers size={20} strokeWidth={1.75} />
+                            </span>
+                            <span className="flex min-w-0 flex-1 flex-col gap-[8px]">
+                              <span className="text-[14px] font-semibold text-action">Second Opinion · Case #{c.number}</span>
+                              <span className="self-start rounded-[5px] bg-badge px-[8px] py-[4px] text-[11px] font-medium text-action">
+                                {STATUS_LABELS[c.status].badge}
+                              </span>
+                            </span>
+                            <ChevronRight size={16} strokeWidth={1.75} className="shrink-0 text-ink" />
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
 
                 <div className="flex flex-col gap-[22px] rounded-[12px] border border-line-strong bg-white p-[24px]">

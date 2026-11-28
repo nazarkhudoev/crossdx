@@ -2,6 +2,8 @@ import { logger } from "@/lib/logger";
 
 export interface SmsSender {
   sendVerificationCode(phoneNumber: string, code: string): Promise<void>;
+  /** A short notice, e.g. that the patient's specialists are ready. */
+  sendMessage(phoneNumber: string, text: string): Promise<void>;
 }
 
 type DevCode = { code: string; sentAt: number };
@@ -13,6 +15,10 @@ class DevSmsSender implements SmsSender {
   async sendVerificationCode(phoneNumber: string, code: string): Promise<void> {
     devCodes.set(phoneNumber, { code, sentAt: Date.now() });
     logger.info("DEV SMS: verification code (not sent to a phone)", { phoneNumber, code });
+  }
+
+  async sendMessage(phoneNumber: string, text: string): Promise<void> {
+    logger.info("DEV SMS: message (not sent to a phone)", { phoneNumber, text });
   }
 }
 
