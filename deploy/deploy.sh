@@ -13,8 +13,9 @@ if ! git diff --quiet HEAD -- . ':!research_notes' ':!reports'; then
 fi
 echo "Deploying $REV to $HOST"
 
-# Send the committed source as a tar archive.
-git archive --format=tar HEAD | ssh "$HOST" "rm -rf /opt/crossdx/src.new && mkdir -p /opt/crossdx/src.new && tar -x -C /opt/crossdx/src.new && echo $REV > /opt/crossdx/src.new/REVISION"
+# Send the committed source as a tar archive, with Unix line endings even when
+# git converts them for a Windows working copy.
+git -c core.autocrlf=false archive --format=tar HEAD | ssh "$HOST" "rm -rf /opt/crossdx/src.new && mkdir -p /opt/crossdx/src.new && tar -x -C /opt/crossdx/src.new && echo $REV > /opt/crossdx/src.new/REVISION"
 
 ssh "$HOST" bash -s <<'EOF'
 set -euo pipefail
