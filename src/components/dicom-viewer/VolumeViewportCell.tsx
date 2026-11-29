@@ -49,7 +49,8 @@ export function VolumeViewportCell({ kind }: { kind: VolumeViewKind }) {
     const groupId = is3d ? VOLUME3D_GROUP : MPR_GROUP;
     ToolGroupManager.getToolGroup(groupId)?.addViewport(viewportId, ENGINE_ID);
     const unwatch = watchViewport(el, viewportId);
-    const resize = new ResizeObserver(() => !engine.hasBeenDestroyed && engine.resize(true, false));
+    // Keep the camera on resize, so maximise / restore doesn't jump back to the centre slice.
+    const resize = new ResizeObserver(() => !engine.hasBeenDestroyed && engine.resize(true, true));
     resize.observe(el);
     let cancelled = false;
     setError(null);

@@ -38,8 +38,10 @@ export function DicomViewport({ viewportId, seriesKey }: { viewportId: string; s
     engine.enableElement({ viewportId, element: el, type: Enums.ViewportType.STACK, defaultOptions: { background: [0, 0, 0] } });
     ToolGroupManager.getToolGroup(STACK_GROUP)?.addViewport(viewportId, ENGINE_ID);
     const unwatch = watchViewport(el, viewportId);
+    // Keep the camera on resize (maximise / restore, panels, window size), so the
+    // image, zoom and pan stay as the user left them.
     const resize = new ResizeObserver(() => {
-      if (!engine.hasBeenDestroyed) engine.resize(true, false);
+      if (!engine.hasBeenDestroyed) engine.resize(true, true);
     });
     resize.observe(el);
     setReady(true);
