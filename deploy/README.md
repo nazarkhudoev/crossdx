@@ -60,7 +60,7 @@ version, check out that commit and deploy it.
 ## 4. First admin
 
 ```sh
-ssh root@SERVER "cd /opt/crossdx/src/deploy && docker compose --env-file /opt/crossdx/.env run --rm --no-deps web node scripts/invite-admin.mjs you@example.com 'Your Name'"
+ssh root@SERVER "cd /opt/crossdx/src/deploy && docker compose --env-file /opt/crossdx/.env run --rm --no-deps -T web node scripts/invite-admin.mjs you@example.com 'Your Name'"
 ```
 
 The link it prints starts with the site address; open it and choose a password.

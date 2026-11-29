@@ -29,7 +29,8 @@ echo "== Building"
 compose src.new build web
 
 echo "== Migrating the database"
-compose src.new run --rm --no-deps web node_modules/.bin/drizzle-kit migrate
+# -T and </dev/null: this script arrives on stdin, and `run` would otherwise read the rest of it.
+compose src.new run --rm --no-deps -T web node_modules/.bin/drizzle-kit migrate </dev/null
 
 echo "== Starting"
 rm -rf src.prev
