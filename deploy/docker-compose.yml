@@ -1,0 +1,47 @@
+# Staging on one DigitalOcean Droplet: the app behind Caddy (automatic HTTPS).
+# PostgreSQL is DigitalOcean Managed PostgreSQL; uploads live on a block-storage
+# volume. Settings come from /opt/crossdx/.env (see deploy/README.md), passed
+# with `docker compose --env-file /opt/crossdx/.env`.
+
+name: crossdx
+
+services:
+  web:
+    build:
+      context: ..
+      dockerfile: Dockerfile.prod
+    image: crossdx-web:latest
+    restart: unless-stopped
+    env_file: /opt/crossdx/.env
+    environment:
+      UPLOAD_DIR: /data/uploads
+    volumes:
+      - ${UPLOADS_PATH:?set UPLOADS_PATH in /opt/crossdx/.env}:/data/uploads
+      - /opt/crossdx/certs:/app/certs:ro
+    expose:
+      - "3000"
+    logging:
+      driver: json-file
+      options: { max-size: "20m", max-file: "5" }
+
+  caddy:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    depends_on: [web]
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?set SITE_ADDRESS in /opt/crossdx/.env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    logging:
+      driver: json-file
+      options: { max-size: "20m", max-file: "5" }
+
+volumes:
+  caddy_data:
+  caddy_config:

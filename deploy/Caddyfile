@@ -1,0 +1,16 @@
+# Caddy gets and renews the HTTPS certificate for SITE_ADDRESS by itself.
+{$SITE_ADDRESS} {
+	encode zstd gzip
+
+	header {
+		# Staging: keep it out of search engines.
+		X-Robots-Tag "noindex, nofollow"
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	# No request size limit here: DICOM files of up to 200 MB pass straight to the app.
+	reverse_proxy web:3000
+}

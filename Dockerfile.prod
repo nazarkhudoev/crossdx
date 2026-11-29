@@ -1,0 +1,30 @@
+# Production image: a built Next.js app run with `next start`.
+# The development image is ./Dockerfile; this one is used by deploy/.
+
+FROM node:22-alpine AS build
+WORKDIR /app
+ENV NEXT_TELEMETRY_DISABLED=1
+# The DICOM viewer's bundles make the build memory-hungry on small servers.
+ENV NODE_OPTIONS=--max-old-space-size=3072
+COPY package.json package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY . .
+# Placeholders so server modules can be loaded while building; nothing connects
+# at build time. The real values come from the server's .env at run time.
+RUN DATABASE_URL=postgres://build:build@127.0.0.1:5432/build \
+    BETTER_AUTH_SECRET=build-time-placeholder-not-used-at-runtime \
+    BETTER_AUTH_URL=http://localhost:3000 \
+    npm run build
+
+FROM node:22-alpine
+WORKDIR /app
+ENV NODE_ENV=production \
+    NEXT_TELEMETRY_DISABLED=1 \
+    PORT=3000 \
+    HOSTNAME=0.0.0.0
+# Dev dependencies stay in the image: drizzle-kit runs the migrations and the
+# staff:invite-admin script needs pg, both from this same image.
+COPY --from=build --chown=node:node /app ./
+USER node
+EXPOSE 3000
+CMD ["node_modules/.bin/next", "start"]
