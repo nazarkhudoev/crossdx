@@ -5,7 +5,24 @@ import { ChevronDown } from "lucide-react";
 import { cx } from "./ui";
 
 /** A toolbar drop-down. Closes on outside click, Escape, or choosing an item. */
-export function Menu({ label, icon, children, disabled, title, wide }: { label: ReactNode; icon?: ReactNode; children: (close: () => void) => ReactNode; disabled?: boolean; title?: string; wide?: boolean }) {
+export function Menu({
+  label,
+  icon,
+  children,
+  disabled,
+  title,
+  wide,
+  primary,
+}: {
+  label: ReactNode;
+  icon?: ReactNode;
+  children: (close: () => void) => ReactNode;
+  disabled?: boolean;
+  title?: string;
+  wide?: boolean;
+  /** The highlighted (teal) button style, for the page's main action. */
+  primary?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -29,8 +46,9 @@ export function Menu({ label, icon, children, disabled, title, wide }: { label: 
         aria-expanded={open}
         onClick={() => setOpen(!open)}
         className={cx(
-          "inline-flex h-8 items-center gap-1 rounded-md px-2 text-[13px] text-zinc-300 hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-35",
-          open && "bg-white/10 text-white",
+          "inline-flex h-8 items-center gap-1 rounded-md px-2 text-[13px] disabled:cursor-not-allowed disabled:opacity-35",
+          primary ? "bg-teal-600 font-medium text-white hover:bg-teal-500" : "text-zinc-300 hover:bg-white/10 hover:text-white",
+          open && (primary ? "bg-teal-500" : "bg-white/10 text-white"),
         )}
       >
         {icon}

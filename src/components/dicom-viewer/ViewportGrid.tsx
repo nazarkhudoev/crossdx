@@ -21,7 +21,7 @@ export function ViewportGrid() {
   if (mode !== "standard") {
     const kinds = mode === "3d" ? (["axial", "volume3d", "coronal", "sagittal"] as const) : (["axial", "coronal", "sagittal"] as const);
     return (
-      <div className={cx("relative grid h-full w-full gap-px bg-zinc-800", mode === "3d" ? "grid-cols-2 grid-rows-2" : "grid-cols-3 grid-rows-1")}>
+      <div data-viewport-grid className={cx("relative grid h-full w-full gap-px bg-zinc-800", mode === "3d" ? "grid-cols-2 grid-rows-2" : "grid-cols-3 grid-rows-1")}>
         {kinds.map((k) => (
           <div key={k} className={maximized === MPR_VIEWPORT_IDS[k] ? "absolute inset-0 z-20" : "relative min-h-0 min-w-0"}>
             <VolumeViewportCell kind={k} />
@@ -43,6 +43,7 @@ export function ViewportGrid() {
   const visible = cells.slice(0, rows * columns);
   return (
     <div
+      data-viewport-grid
       className="relative grid h-full w-full gap-px bg-zinc-800"
       style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))` }}
     >

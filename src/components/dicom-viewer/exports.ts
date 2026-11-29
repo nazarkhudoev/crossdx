@@ -3,9 +3,11 @@
 import { metaData } from "@cornerstonejs/core";
 import { annotation } from "@cornerstonejs/tools";
 import { headerBytes } from "@/lib/dicom-viewer/dicom/metadata-provider";
-import { notify, seriesForViewport, viewportInfo, viewer } from "@/lib/dicom-viewer/state/viewer-state";
+import { MPR_VIEWPORT_IDS, notify, seriesForViewport, viewportInfo, viewer } from "@/lib/dicom-viewer/state/viewer-state";
+import { LAYOUTS } from "@/lib/dicom-viewer/types/viewport";
+import { visibleCells } from "@/lib/dicom-viewer/viewer/actions";
 import { askText } from "@/lib/dicom-viewer/viewer/tool-manager";
-import { download, downloadOriginal, downloadSeriesZip, safe, viewportPng } from "@/lib/dicom-viewer/viewer/export";
+import { download, downloadOriginal, downloadSeriesZip, layoutPng, safe, viewportPng, type LayoutTile } from "@/lib/dicom-viewer/viewer/export";
 import { formatDate, formatName } from "./ui";
 
 /** Viewer-level export commands (they read the active viewport from the store). */
@@ -111,19 +113,68 @@ export async function exportDicomSr() {
   }
 }
 
-/** Saves the active viewport (with measurements) through the embedding page's capture action, e.g. into an opinion. */
-export async function captureToSource() {
+const PLANE_TITLES: Record<string, string> = {
+  [MPR_VIEWPORT_IDS.axial]: "Axial",
+  [MPR_VIEWPORT_IDS.coronal]: "Coronal",
+  [MPR_VIEWPORT_IDS.sagittal]: "Sagittal",
+  [MPR_VIEWPORT_IDS.volume3d]: "3D",
+};
+
+/** A short caption for a viewport: the plane or series, and the image shown. */
+function viewportCaption(viewportId: string) {
+  const s = viewer.get();
+  const series = s.mode === "standard" ? seriesForViewport(viewportId) : s.volumeSeriesKey ? s.series[s.volumeSeriesKey] : undefined;
+  const info = viewportInfo.get(viewportId);
+  const plane = PLANE_TITLES[viewportId];
+  const image = info && info.imageCount > 0 && viewportId !== MPR_VIEWPORT_IDS.volume3d ? `image ${info.imageIndex + 1}/${info.imageCount}` : null;
+  return [plane, series?.modality, series?.seriesDescription, image].filter(Boolean).join(" · ");
+}
+
+/** The viewports of the current layout in screen order, with the grid's size; empty cells are null. */
+export function currentLayout(): { tiles: LayoutTile[]; columns: number; rows: number } {
+  const s = viewer.get();
+  if (s.mode === "mpr") return { columns: 3, rows: 1, tiles: [MPR_VIEWPORT_IDS.axial, MPR_VIEWPORT_IDS.coronal, MPR_VIEWPORT_IDS.sagittal].map((id) => ({ viewportId: id, caption: viewportCaption(id) })) };
+  if (s.mode === "3d")
+    return {
+      columns: 2,
+      rows: 2,
+      tiles: [MPR_VIEWPORT_IDS.axial, MPR_VIEWPORT_IDS.volume3d, MPR_VIEWPORT_IDS.coronal, MPR_VIEWPORT_IDS.sagittal].map((id) => ({ viewportId: id, caption: viewportCaption(id) })),
+    };
+  const { rows, columns } = LAYOUTS[s.layout];
+  return { columns, rows, tiles: visibleCells().map((c) => (c.seriesKey ? { viewportId: c.viewportId, caption: viewportCaption(c.viewportId) } : null)) };
+}
+
+/**
+ * Exports the selected viewport, or the whole layout, through the embedding
+ * page's capture action — in a case, into the specialist's report.
+ */
+export async function exportToCaseReport(scope: "viewport" | "layout") {
   const capture = viewer.get().source?.capture;
   if (!capture) return;
-  const { id, series, info } = screenshotLines(false);
-  const suggested = [series?.modality, series?.seriesDescription, info && info.imageCount > 0 ? `image ${info.imageIndex + 1}` : null].filter(Boolean).join(" · ");
+  let suggested: string;
+  let render: () => Promise<Blob | null>;
+  if (scope === "viewport") {
+    const id = viewer.get().activeViewportId;
+    suggested = viewportCaption(id);
+    render = () => viewportPng(id, [], true);
+  } else {
+    const { tiles, columns, rows } = currentLayout();
+    const shown = tiles.filter((t): t is NonNullable<LayoutTile> => !!t);
+    const names = [...new Set(shown.map((t) => PLANE_TITLES[t.viewportId] ?? seriesForViewport(t.viewportId)?.seriesDescription).filter(Boolean))];
+    const s = viewer.get();
+    const layoutName = s.mode === "mpr" ? "MPR" : s.mode === "3d" ? "3D" : `${LAYOUTS[s.layout].label} layout`;
+    suggested = [layoutName, names.join(", ")].filter(Boolean).join(" · ");
+    const grid = document.querySelector("[data-viewport-grid]")?.getBoundingClientRect();
+    const cell = grid ? { width: grid.width / columns, height: grid.height / rows } : { width: 512, height: 512 };
+    render = () => layoutPng(tiles, columns, rows, cell);
+  }
   const title = await askText(suggested, { label: "Title for this image", action: capture.label });
   if (title === null) return;
-  const blob = await viewportPng(id, [], true);
-  if (!blob) return notify("Nothing to capture in this viewport.");
+  const blob = await render();
+  if (!blob) return notify(scope === "viewport" ? "Nothing to export in this viewport." : "Nothing to export in this layout.");
   try {
     await capture.save(blob, title || suggested || "Viewer capture");
-    notify("Image saved.");
+    notify(scope === "viewport" ? "The viewport was added to your report." : "The layout was added to your report.");
   } catch (e) {
     notify(e instanceof Error ? e.message : "The image couldn't be saved.");
   }

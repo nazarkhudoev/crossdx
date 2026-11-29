@@ -39,19 +39,16 @@ async function svgToImage(svg: SVGSVGElement, width: number, height: number): Pr
   }
 }
 
-/** PNG of a viewport as shown (with measurements), plus a band of image information. */
-export async function viewportPng(viewportId: string, info: string[], withAnnotations = true): Promise<Blob | null> {
+/** A viewport as shown: the rendered image with, optionally, the measurement layer on top. */
+async function viewportCanvas(viewportId: string, withAnnotations: boolean): Promise<HTMLCanvasElement | null> {
   const v = getViewport(viewportId);
   if (!v) return null;
   v.render();
   const source = v.canvas;
-  const cssW = source.clientWidth;
-  const cssH = source.clientHeight;
-  const scale = source.width / Math.max(1, cssW);
-  const band = info.length ? Math.round((info.length * 18 + 12) * scale) : 0;
+  if (!source.width || !source.height) return null;
   const out = document.createElement("canvas");
   out.width = source.width;
-  out.height = source.height + band;
+  out.height = source.height;
   const ctx = out.getContext("2d")!;
   ctx.fillStyle = "#000";
   ctx.fillRect(0, 0, out.width, out.height);
@@ -59,10 +56,25 @@ export async function viewportPng(viewportId: string, info: string[], withAnnota
   if (withAnnotations) {
     const svg = v.element.querySelector("svg.svg-layer") as SVGSVGElement | null;
     if (svg) {
-      const img = await svgToImage(svg, cssW, cssH);
+      const img = await svgToImage(svg, source.clientWidth, source.clientHeight);
       if (img) ctx.drawImage(img, 0, 0, source.width, source.height);
     }
   }
+  return out;
+}
+
+/** PNG of a viewport as shown (with measurements), plus a band of image information. */
+export async function viewportPng(viewportId: string, info: string[], withAnnotations = true): Promise<Blob | null> {
+  const v = getViewport(viewportId);
+  const source = await viewportCanvas(viewportId, withAnnotations);
+  if (!v || !source) return null;
+  const scale = source.width / Math.max(1, v.canvas.clientWidth);
+  const band = info.length ? Math.round((info.length * 18 + 12) * scale) : 0;
+  const out = document.createElement("canvas");
+  out.width = source.width;
+  out.height = source.height + band;
+  const ctx = out.getContext("2d")!;
+  ctx.drawImage(source, 0, 0);
   if (band) {
     ctx.fillStyle = "#0b0f14";
     ctx.fillRect(0, source.height, out.width, band);
@@ -71,6 +83,56 @@ export async function viewportPng(viewportId: string, info: string[], withAnnota
     ctx.textBaseline = "top";
     info.forEach((line, i) => ctx.fillText(line, Math.round(10 * scale), source.height + Math.round((8 + i * 18) * scale)));
   }
+  return await new Promise((resolve) => out.toBlob(resolve, "image/png"));
+}
+
+/** One cell of a layout export: the viewport to draw and the caption above it, or an empty cell. */
+export type LayoutTile = { viewportId: string; caption: string } | null;
+
+/**
+ * PNG of a whole layout: each viewport as shown (with measurements), fitted
+ * into its cell of a rows × columns grid with a caption. `cell` is the size of
+ * one cell on screen in CSS pixels, which sets the cells' shape. Cells are at
+ * least `minCellWidth` pixels wide, so a small window still gives a readable
+ * image, and the whole image at most `maxWidth`, so it stays a sensible size.
+ */
+export async function layoutPng(tiles: LayoutTile[], columns: number, rows: number, cell: { width: number; height: number }, maxWidth = 2400, minCellWidth = 640): Promise<Blob | null> {
+  const gap = 2;
+  const width = Math.max(1, cell.width);
+  const scale = Math.min(Math.max(window.devicePixelRatio || 1, minCellWidth / width), maxWidth / (width * columns));
+  const cw = Math.max(64, Math.round(cell.width * scale));
+  const ch = Math.max(64, Math.round(cell.height * scale));
+  const out = document.createElement("canvas");
+  out.width = cw * columns + gap * (columns - 1);
+  out.height = ch * rows + gap * (rows - 1);
+  const ctx = out.getContext("2d")!;
+  ctx.fillStyle = "#27272a";
+  ctx.fillRect(0, 0, out.width, out.height);
+  let drawn = 0;
+  for (let i = 0; i < columns * rows; i++) {
+    const x = (i % columns) * (cw + gap);
+    const y = Math.floor(i / columns) * (ch + gap);
+    ctx.fillStyle = "#000";
+    ctx.fillRect(x, y, cw, ch);
+    const tile = tiles[i];
+    const image = tile ? await viewportCanvas(tile.viewportId, true) : null;
+    if (!tile || !image) continue;
+    const fit = Math.min(cw / image.width, ch / image.height);
+    const w = image.width * fit;
+    const h = image.height * fit;
+    ctx.drawImage(image, x + (cw - w) / 2, y + (ch - h) / 2, w, h);
+    if (tile.caption) {
+      const size = Math.max(11, Math.round(12 * scale));
+      ctx.font = `600 ${size}px ui-sans-serif, system-ui, sans-serif`;
+      ctx.textBaseline = "top";
+      ctx.fillStyle = "rgba(0,0,0,0.65)";
+      ctx.fillRect(x, y, Math.min(cw, ctx.measureText(tile.caption).width + size), size + Math.round(size * 0.8));
+      ctx.fillStyle = "#e5e7eb";
+      ctx.fillText(tile.caption, x + size / 2, y + size * 0.4, cw - size);
+    }
+    drawn++;
+  }
+  if (!drawn) return null;
   return await new Promise((resolve) => out.toBlob(resolve, "image/png"));
 }
 

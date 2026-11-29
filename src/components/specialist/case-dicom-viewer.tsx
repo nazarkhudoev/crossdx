@@ -34,7 +34,7 @@ export function CaseDicomViewer({
       initialSeriesUid,
       // Originals are downloaded from the case page, where each download is logged.
       allowOriginalDownload: false,
-      capture: canCapture ? { label: "Add to opinion", save: (png, imageTitle) => uploadOpinionImage(assignmentId, png, imageTitle, "", "viewer-capture.png") } : undefined,
+      capture: canCapture ? { label: "Export to case report", save: (png, imageTitle) => uploadOpinionImage(assignmentId, png, imageTitle, "", "viewer-capture.png") } : undefined,
     }),
     [assignmentId, title, backHref, files, initialSeriesUid, canCapture],
   );

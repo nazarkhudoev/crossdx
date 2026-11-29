@@ -10,7 +10,8 @@ import { Menu, MenuItem, MenuLabel } from "./Menu";
 import { ViewportControls } from "./ViewportControls";
 import { Divider, ToolButton, cx } from "./ui";
 import { exportMeasurements } from "./MeasurementPanel";
-import { captureToSource, exportScreenshot, exportOriginalImage, exportSeriesZip, exportDicomSr } from "./exports";
+import { exportToCaseReport, exportScreenshot, exportOriginalImage, exportSeriesZip, exportDicomSr } from "./exports";
+import { LAYOUTS } from "@/lib/dicom-viewer/types/viewport";
 import Link from "next/link";
 
 export function ViewerToolbar({ onOpenFiles, onOpenFolder }: { onOpenFiles: () => void; onOpenFolder: () => void }) {
@@ -157,15 +158,30 @@ export function ViewerToolbar({ onOpenFiles, onOpenFolder }: { onOpenFiles: () =
       </ToolButton>
       <Divider />
       {s.source?.capture && (
-        <button
-          type="button"
+        <Menu
+          primary
+          wide
+          label={s.source.capture.label}
+          icon={<ClipboardPlus className="size-4" />}
           disabled={!hasImages}
-          onClick={() => void captureToSource()}
-          className="inline-flex h-8 items-center gap-1 rounded-md bg-teal-600 px-2 text-[13px] font-medium text-white hover:bg-teal-500 disabled:cursor-not-allowed disabled:opacity-40"
-          title="Save the active viewport, with its measurements, as an image in your opinion"
+          title="Add the selected viewport or the whole layout, with measurements, to your case report"
         >
-          <ClipboardPlus className="size-4" /> {s.source.capture.label}
-        </button>
+          {(close) => {
+            const activeShown = s.mode !== "standard" || !!activeSeries;
+            const layoutCells = s.mode === "standard" ? LAYOUTS[s.layout].rows * LAYOUTS[s.layout].columns : s.mode === "mpr" ? 3 : 4;
+            return (
+              <>
+                <MenuLabel>Add to your case report</MenuLabel>
+                <MenuItem disabled={!activeShown} onClick={() => (void exportToCaseReport("viewport"), close())}>
+                  <Square className="size-3.5" /> Selected viewport
+                </MenuItem>
+                <MenuItem disabled={layoutCells < 2} hint={s.mode === "standard" ? LAYOUTS[s.layout].label : s.mode === "mpr" ? "MPR" : "3D"} onClick={() => (void exportToCaseReport("layout"), close())}>
+                  <Columns3 className="size-3.5" /> Whole layout
+                </MenuItem>
+              </>
+            );
+          }}
+        </Menu>
       )}
       <Menu label="Export" icon={<Download className="size-4" />} disabled={!hasImages} wide>
         {(close) => (
