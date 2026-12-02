@@ -79,8 +79,10 @@ export async function show3d(series: Series, viewportId: string, preset: string)
   const v = getViewport(viewportId) as Types.IVolumeViewport | undefined;
   if (!v) return;
   v.setProperties({ preset });
-  v.resetCamera();
-  v.render();
+  // Open from the front. Cornerstone's default camera looks along the slice
+  // direction, which for an axial series is straight down from the head: the
+  // rendering then looks like a flat 2D slice.
+  orient3d(viewportId, "anterior");
 }
 
 export function set3dPreset(viewportId: string, preset: string) {
