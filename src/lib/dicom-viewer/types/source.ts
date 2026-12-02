@@ -7,6 +7,7 @@
 export interface RemoteFile {
   url: string;
   name: string;
+  /** Exact size in bytes; a download of any other size is refused. */
   size?: number;
   /** SeriesInstanceUID, so a series can be downloaded ahead of the others. */
   seriesUid?: string;

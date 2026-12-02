@@ -9,6 +9,7 @@ import { organiseStudies } from "../dicom/study-organizer";
 import { forgetHeaders } from "../dicom/metadata-provider";
 import { importFiles } from "../dicom/dicom-import";
 import { createRemoteQueue } from "../dicom/remote-queue";
+import { verifyDownload } from "../dicom/verify-download";
 import type { SourceFile } from "../dicom/file-sources";
 import { isCandidate } from "../dicom/file-sources";
 import type { RemoteFile } from "../types/source";
@@ -73,7 +74,11 @@ async function downloadRemote(f: RemoteFile, signal: AbortSignal): Promise<File>
   for (let attempt = 0; ; attempt++) {
     try {
       const response = await fetch(f.url, { credentials: "same-origin", signal, cache: "no-store" });
-      if (response.ok) return new File([await response.blob()], f.name, { type: "application/dicom" });
+      if (response.ok) {
+        const bytes = await response.arrayBuffer();
+        await verifyDownload(bytes, { size: f.size, sha256: response.headers.get("X-Content-SHA256") });
+        return new File([bytes], f.name, { type: "application/dicom" });
+      }
       const message = response.status === 404 ? "not found or no longer available to you" : `server answered ${response.status}`;
       throw response.status < 500 ? new DownloadRefused(message) : new Error(message);
     } catch (e) {

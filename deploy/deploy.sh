@@ -37,6 +37,10 @@ rm -rf src.prev
 [ -d src ] && mv src src.prev
 mv src.new src
 compose src up -d --remove-orphans
+# A running Caddy keeps the configuration file it started with.
+if ! cmp -s src/deploy/Caddyfile src.prev/deploy/Caddyfile; then
+  compose src up -d --force-recreate --no-deps caddy
+fi
 docker image prune -f >/dev/null
 
 echo "== Running revision $(cat src/REVISION)"

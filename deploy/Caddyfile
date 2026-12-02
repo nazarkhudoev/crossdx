@@ -2,6 +2,16 @@
 {$SITE_ADDRESS} {
 	encode zstd gzip
 
+	# Scans too, which aren't among the types compressed by default. Lossless: the
+	# browser restores the exact bytes, and the viewer checks each file's SHA-256.
+	encode {
+		zstd
+		gzip
+		match {
+			header Content-Type application/dicom*
+		}
+	}
+
 	header {
 		# Staging: keep it out of search engines.
 		X-Robots-Tag "noindex, nofollow"

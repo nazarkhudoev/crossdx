@@ -1,7 +1,8 @@
 import { db } from "@/lib/db";
+import { dicomTransferResponse } from "@/lib/files/dicom-transfer";
 import { getScanFile } from "@/lib/services/specialist";
 import { getStorage } from "@/lib/storage";
-import { fileResponse, notFound, staffForRequest } from "../../../../../../_staff";
+import { contentDisposition, notFound, staffForRequest } from "../../../../../../_staff";
 
 /**
  * One original DICOM file, unchanged, for the DICOM viewer to load into the
@@ -16,5 +17,5 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   if (!file) return notFound();
   const bytes = await getStorage().read(file.storageKey).catch(() => null);
   if (!bytes) return notFound();
-  return fileResponse(bytes, "application/dicom", { filename: `${file.sop}.dcm` });
+  return dicomTransferResponse(bytes, { "Content-Disposition": contentDisposition(`${file.sop}.dcm`) });
 }
