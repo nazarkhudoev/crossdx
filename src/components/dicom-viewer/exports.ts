@@ -25,7 +25,8 @@ function screenshotLines(withDetails: boolean) {
           series?.modality,
           series?.seriesNumber !== null && series?.seriesNumber !== undefined ? `Series ${series.seriesNumber}` : null,
           series?.seriesDescription,
-          info ? `${series?.isMultiFrame ? "Frame" : "Image"} ${info.imageIndex + 1}/${info.imageCount}` : null,
+          series?.loading ? "Series still loading" : info ? `${series?.isMultiFrame ? "Frame" : "Image"} ${info.imageIndex + 1}/${info.imageCount}` : null,
+          series?.missing ? `Incomplete: ${series.missing} missing` : null,
           info?.windowWidth !== null && info?.windowWidth !== undefined ? `W ${info.windowWidth} L ${info.windowCenter}` : null,
           info ? `Zoom ${(info.zoom * 100).toFixed(0)}%` : null,
         ]
@@ -126,8 +127,10 @@ function viewportCaption(viewportId: string) {
   const series = s.mode === "standard" ? seriesForViewport(viewportId) : s.volumeSeriesKey ? s.series[s.volumeSeriesKey] : undefined;
   const info = viewportInfo.get(viewportId);
   const plane = PLANE_TITLES[viewportId];
-  const image = info && info.imageCount > 0 && viewportId !== MPR_VIEWPORT_IDS.volume3d ? `image ${info.imageIndex + 1}/${info.imageCount}` : null;
-  return [plane, series?.modality, series?.seriesDescription, image].filter(Boolean).join(" · ");
+  // While a series is arriving its image numbers aren't final, so a report mustn't quote them.
+  const incomplete = series?.loading ? "series still loading" : series?.missing ? `incomplete series, ${series.missing} missing` : null;
+  const image = !series?.loading && info && info.imageCount > 0 && viewportId !== MPR_VIEWPORT_IDS.volume3d ? `image ${info.imageIndex + 1}/${info.imageCount}` : null;
+  return [plane, series?.modality, series?.seriesDescription, image, incomplete].filter(Boolean).join(" · ");
 }
 
 /** The viewports of the current layout in screen order, with the grid's size; empty cells are null. */

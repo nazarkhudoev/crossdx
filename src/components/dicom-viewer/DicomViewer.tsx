@@ -32,7 +32,8 @@ export function DicomViewer({ source }: { source?: ViewerSource } = {}) {
   const filesInput = useRef<HTMLInputElement>(null);
   const folderInput = useRef<HTMLInputElement>(null);
   const empty = viewer.use((s) => s.studies.length === 0 && !s.importing && !s.downloading) && !source;
-  const downloading = viewer.use((s) => s.downloading);
+  // Covers the viewports only until the first images are there.
+  const downloading = viewer.use((s) => (s.studies.length ? null : s.downloading));
   const leftOpen = viewer.use((s) => s.leftOpen);
   const rightOpen = viewer.use((s) => s.rightOpen);
   const rightTab = viewer.use((s) => s.rightTab);

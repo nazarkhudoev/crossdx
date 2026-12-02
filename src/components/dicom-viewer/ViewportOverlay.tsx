@@ -26,6 +26,8 @@ export function ViewportOverlay({ viewportId, series, title }: { viewportId: str
         </div>
         {series.seriesDescription && <div className="truncate">{series.seriesDescription}</div>}
         {series.part && <div className="truncate text-zinc-300">{series.part}</div>}
+        {series.loading && <div className="font-semibold text-amber-200">Series still loading</div>}
+        {!!series.missing && <div className="font-semibold text-red-300">Incomplete: {series.missing} missing</div>}
       </div>
       {info && (
         <>

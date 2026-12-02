@@ -145,6 +145,37 @@ export function scrollBy(viewportId: string, delta: number) {
   utilities.scroll(v as Parameters<typeof utilities.scroll>[0], { delta });
 }
 
+/**
+ * Replaces a stack with a longer one of the same series, staying on the same
+ * image with the same zoom, pan, rotation, flips, window and inversion
+ * (Cornerstone's setStack resets all of them).
+ */
+export async function growStack(viewportId: string, imageIds: string[]) {
+  const v = getViewport(viewportId);
+  if (!v || !isStack(v)) return;
+  const current = v.getImageIds();
+  if (current.length === imageIds.length && current.every((id, i) => id === imageIds[i])) return;
+  const index = imageIds.indexOf(v.getCurrentImageId());
+  if (index < 0) {
+    await v.setStack(imageIds, 0);
+    v.resetCamera();
+  } else {
+    const view = v.getViewPresentation();
+    const { viewUp, viewPlaneNormal, position, focalPoint, parallelScale } = v.getCamera();
+    const { voiRange, isComputedVOI, invert, interpolationType } = v.getProperties();
+    await v.setStack(imageIds, index);
+    if (getViewport(viewportId) !== v) return;
+    v.resetCamera();
+    v.setProperties({ invert, interpolationType, ...(voiRange && !isComputedVOI ? { voiRange } : {}) });
+    v.setViewPresentation(view);
+    // The presentation's zoom is relative to the fitted size, which can differ
+    // after the reset; the camera itself puts the image exactly where it was.
+    v.setCamera({ viewUp, viewPlaneNormal, position, focalPoint, parallelScale });
+  }
+  v.render();
+  refreshInfo(viewportId);
+}
+
 export function sliceIndex(v: AnyViewport): { index: number; count: number } {
   if (isStack(v)) return { index: v.getCurrentImageIdIndex(), count: v.getImageIds().length };
   if (isVolume(v)) return { index: v.getSliceIndex(), count: v.getNumberOfSlices() };

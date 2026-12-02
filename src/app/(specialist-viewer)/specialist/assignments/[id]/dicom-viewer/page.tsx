@@ -32,7 +32,7 @@ export default async function SpecialistDicomViewerPage({ params, searchParams }
       assignmentId={mine.id}
       title={`Case #${mine.number} · ${mine.label}`}
       backHref={`/specialist/assignments/${mine.id}`}
-      files={files.map((f, i) => ({ url: `/api/staff/requests/${mine.caseId}/scans/${f.scanId}/files/${f.id}`, name: `${String(i + 1).padStart(5, "0")}.dcm`, size: f.sizeBytes }))}
+      files={files.map((f, i) => ({ url: `/api/staff/requests/${mine.caseId}/scans/${f.scanId}/files/${f.id}`, name: `${String(i + 1).padStart(5, "0")}.dcm`, size: f.sizeBytes, seriesUid: f.seriesUid }))}
       initialSeriesUid={selected?.seriesUid ?? null}
       canCapture={editing}
     />

@@ -8,6 +8,8 @@ export interface RemoteFile {
   url: string;
   name: string;
   size?: number;
+  /** SeriesInstanceUID, so a series can be downloaded ahead of the others. */
+  seriesUid?: string;
 }
 
 export interface ViewerSource {

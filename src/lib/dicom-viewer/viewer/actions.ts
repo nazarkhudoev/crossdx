@@ -1,13 +1,14 @@
 import { utilities as toolUtilities } from "@cornerstonejs/tools";
 import { cache } from "@cornerstonejs/core";
 import { wadouri } from "@cornerstonejs/dicom-image-loader";
-import type { ParsedDicomFile } from "../types/dicom";
+import type { ImportFailure, ParsedDicomFile } from "../types/dicom";
 import type { LayoutId, ToolName, ViewerMode } from "../types/viewport";
 import { LAYOUTS } from "../types/viewport";
 import { cineState, MPR_VIEWPORT_IDS, viewer, type BlendMode } from "../state/viewer-state";
 import { organiseStudies } from "../dicom/study-organizer";
 import { forgetHeaders } from "../dicom/metadata-provider";
 import { importFiles } from "../dicom/dicom-import";
+import { createRemoteQueue } from "../dicom/remote-queue";
 import type { SourceFile } from "../dicom/file-sources";
 import { isCandidate } from "../dicom/file-sources";
 import type { RemoteFile } from "../types/source";
@@ -62,47 +63,142 @@ export async function importSources(sources: SourceFile[]) {
   if (skipped) viewer.set((s) => ({ failures: [...s.failures, { fileName: `${skipped} file${skipped === 1 ? "" : "s"}`, path: "", reason: "not-dicom", message: "Skipped: not DICOM by name (text, PDF, images, archives)" }] }));
 }
 
+const DOWNLOADS = 6;
+const RETRY_DELAYS_MS = [1000, 3000];
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+class DownloadRefused extends Error {}
+
+async function downloadRemote(f: RemoteFile, signal: AbortSignal): Promise<File> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const response = await fetch(f.url, { credentials: "same-origin", signal, cache: "no-store" });
+      if (response.ok) return new File([await response.blob()], f.name, { type: "application/dicom" });
+      const message = response.status === 404 ? "not found or no longer available to you" : `server answered ${response.status}`;
+      throw response.status < 500 ? new DownloadRefused(message) : new Error(message);
+    } catch (e) {
+      const delay = RETRY_DELAYS_MS[attempt];
+      if (signal.aborted || e instanceof DownloadRefused || delay === undefined) throw e;
+      await sleep(delay);
+    }
+  }
+}
+
+/** The series on screen, the active viewport's first. */
+function seriesOnScreen(): string[] {
+  const s = viewer.get();
+  const cells = [...visibleCells()].sort((a, b) => Number(b.viewportId === s.activeViewportId) - Number(a.viewportId === s.activeViewportId));
+  return cells.map((c) => (c.seriesKey ? s.series[c.seriesKey]?.seriesInstanceUid : undefined)).filter((uid): uid is string => !!uid);
+}
+
 /**
- * Downloads files handed over by the embedding page, then imports them like
- * opened files. Six downloads at a time; failed downloads are listed with the
- * other problems. Shows the series asked for first, when it is there.
+ * Opens files handed over by the embedding page while they download: images
+ * appear as they arrive, the series asked for first. Until all of a series has
+ * arrived it is marked as loading and can't be reconstructed, because a volume
+ * built from part of a scan would look complete without being so.
  */
 export async function importRemote(files: RemoteFile[], initialSeriesUid?: string | null) {
   const abort = new AbortController();
   importAbort?.abort();
   importAbort = abort;
-  const sources: SourceFile[] = new Array(files.length);
-  let next = 0;
+  const aborted = () => abort.signal.aborted;
+  const queue = createRemoteQueue(files, initialSeriesUid);
+  const ready: Array<{ index: number; source: SourceFile }> = [];
+  let downloaded = false;
   let done = 0;
   let bytes = 0;
+  const failed = (failure: ImportFailure) => viewer.set((s) => ({ failures: [...s.failures, failure] }));
   viewer.set({ error: null, downloading: { done, total: files.length, bytes } });
-  const lane = async () => {
-    while (next < files.length && !abort.signal.aborted) {
-      const i = next++;
+
+  const regroup = (complete = false) => {
+    const studies = organiseStudies(parsedFiles.values());
+    const all = studies.flatMap((st) => st.series);
+    for (const x of all) {
+      x.missing = queue.missing(x.seriesInstanceUid);
+      x.loading = queue.isLoading(x.seriesInstanceUid);
+      if (x.loading) {
+        x.reconstructable = false;
+        x.reconstructableReason = "It is still loading";
+      }
+    }
+    viewer.set({ studies, series: Object.fromEntries(all.map((x) => [x.key, x])) });
+    indexSeriesImages();
+    const state = viewer.get();
+    if (state.cells.some((c) => c.seriesKey)) return;
+    const wanted = all.find((x) => x.seriesInstanceUid === initialSeriesUid) ?? (complete || !initialSeriesUid ? all[0] : undefined);
+    if (wanted) assignSeries(state.cells[0]!.viewportId, wanted.key);
+  };
+  // Straight away until there is something to see, then every second and a half.
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const scheduleRegroup = () => {
+    if (!viewer.get().cells.some((c) => c.seriesKey)) return regroup();
+    timer ??= setTimeout(() => {
+      timer = null;
+      if (!aborted()) regroup();
+    }, 1500);
+  };
+
+  const download = async () => {
+    while (!aborted()) {
+      const i = queue.next(seriesOnScreen());
+      if (i === null) return;
       const f = files[i]!;
       try {
-        const response = await fetch(f.url, { credentials: "same-origin", signal: abort.signal, cache: "no-store" });
-        if (!response.ok) throw new Error(response.status === 404 ? "not found or no longer available to you" : `server answered ${response.status}`);
-        const blob = await response.blob();
-        sources[i] = { file: new File([blob], f.name, { type: "application/dicom" }), path: f.name };
-        bytes += blob.size;
+        const file = await downloadRemote(f, abort.signal);
+        if (aborted()) return;
+        bytes += file.size;
+        ready.push({ index: i, source: { file, path: f.name } });
       } catch (e) {
-        if (abort.signal.aborted) return;
-        viewer.set((s) => ({ failures: [...s.failures, { fileName: f.name, path: f.name, reason: "download", message: `Couldn't be downloaded: ${e instanceof Error ? e.message : String(e)}` }] }));
+        if (aborted()) return;
+        queue.settle(i, { failed: true });
+        failed({ fileName: f.name, path: f.name, reason: "download", message: `Couldn't be downloaded: ${e instanceof Error ? e.message : String(e)}` });
       }
       done++;
       viewer.set({ downloading: { done, total: files.length, bytes } });
     }
   };
-  await Promise.all(Array.from({ length: Math.min(6, files.length) }, lane));
+  const read = async () => {
+    while (!aborted()) {
+      const batch = ready.splice(0);
+      if (!batch.length) {
+        if (downloaded) return;
+        await sleep(100);
+        continue;
+      }
+      const seriesByPath = new Map<string, string>();
+      await importFiles(
+        batch.map((b) => b.source),
+        {
+          signal: abort.signal,
+          onBatch(parsed, failures) {
+            if (aborted()) return;
+            for (const f of parsed) {
+              parsedFiles.set(f.fileIndex, f);
+              seriesByPath.set(f.path, f.summary.seriesInstanceUid);
+            }
+            failures.forEach(failed);
+          },
+        },
+      );
+      if (aborted()) return;
+      for (const b of batch) {
+        const seriesUid = seriesByPath.get(b.source.path);
+        queue.settle(b.index, seriesUid === undefined ? { failed: true } : { seriesUid });
+      }
+      scheduleRegroup();
+    }
+  };
+  await Promise.all([
+    Promise.all(Array.from({ length: Math.min(DOWNLOADS, files.length) }, download)).then(() => {
+      downloaded = true;
+    }),
+    read(),
+  ]);
+  if (timer) clearTimeout(timer);
+  if (aborted()) return;
+  regroup(true);
   viewer.set({ downloading: null });
-  if (abort.signal.aborted) return;
-  await importSources(sources.filter(Boolean));
-  const s = viewer.get();
-  if (initialSeriesUid) {
-    const wanted = Object.values(s.series).find((x) => x.seriesInstanceUid === initialSeriesUid);
-    if (wanted) assignSeries(s.cells[0]!.viewportId, wanted.key);
-  }
+  if (files.length && !parsedFiles.size) viewer.set({ error: "None of the images could be opened." });
 }
 
 /** Closes everything and frees the files and caches. */

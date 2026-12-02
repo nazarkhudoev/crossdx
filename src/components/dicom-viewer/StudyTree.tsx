@@ -65,6 +65,8 @@ export function StudyTree({ study }: { study: Study }) {
                     <span className="flex items-center gap-1 text-[11px] text-zinc-500">
                       <Layers className="size-3" />
                       {s.imageIds.length} {s.isMultiFrame ? "frames" : s.imageIds.length === 1 ? "image" : "images"}
+                      {s.loading && <span className="text-amber-200">· loading…</span>}
+                      {!!s.missing && <span className="text-red-300">· {s.missing} missing</span>}
                       {s.part && <span className="truncate">· {s.part}</span>}
                       {inView && <span className="ml-auto rounded bg-white/10 px-1 text-[10px] text-zinc-300">in view</span>}
                     </span>

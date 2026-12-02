@@ -40,4 +40,8 @@ export interface Series {
   isColor: boolean;
   /** Set when the images are known not to be decodable (see DicomHeaderSummary.unsupported). */
   unsupported: string | null;
+  /** More images of this series may still be arriving (remote sources): counts and positions aren't final. */
+  loading?: boolean;
+  /** Files of this series that couldn't be downloaded or read. */
+  missing?: number;
 }

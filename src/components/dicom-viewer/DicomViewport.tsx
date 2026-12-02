@@ -2,12 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Enums, eventTarget } from "@cornerstonejs/core";
-import { ToolGroupManager } from "@cornerstonejs/tools";
+import { ToolGroupManager, store } from "@cornerstonejs/tools";
 import { Maximize2, Minimize2 } from "lucide-react";
-import { viewer } from "@/lib/dicom-viewer/state/viewer-state";
+import { cineState, viewer } from "@/lib/dicom-viewer/state/viewer-state";
 import { getEngine, ENGINE_ID } from "@/lib/dicom-viewer/viewer/rendering-engine";
 import { STACK_GROUP } from "@/lib/dicom-viewer/viewer/tool-manager";
-import { getViewport, isStack, refreshInfo, watchViewport } from "@/lib/dicom-viewer/viewer/viewport-manager";
+import { getViewport, growStack, isStack, refreshInfo, watchViewport } from "@/lib/dicom-viewer/viewer/viewport-manager";
 import { assignSeries, setActiveViewport, stopCine, syncAfterLayout, toggleMaximize } from "@/lib/dicom-viewer/viewer/actions";
 import { ViewportOverlay } from "./ViewportOverlay";
 import { CineControls } from "./CineControls";
@@ -26,6 +26,9 @@ export function DicomViewport({ viewportId, seriesKey }: { viewportId: string; s
   const [loadError, setLoadError] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const [nearBottom, setNearBottom] = useState(false);
+  // The series the viewport shows, and its stack changes, made one after another.
+  const shownKey = useRef<string | null>(null);
+  const changes = useRef<Promise<void>>(Promise.resolve());
   const series = viewer.use((s) => (seriesKey ? (s.series[seriesKey] ?? null) : null));
   const active = viewer.use((s) => s.activeViewportId === viewportId);
   const maximized = viewer.use((s) => s.maximized === viewportId);
@@ -52,6 +55,7 @@ export function DicomViewport({ viewportId, seriesKey }: { viewportId: string; s
       stopCine(viewportId);
       ToolGroupManager.getToolGroup(STACK_GROUP)?.removeViewports(ENGINE_ID, viewportId);
       if (!engine.hasBeenDestroyed) engine.disableElement(viewportId);
+      shownKey.current = null;
       setReady(false);
     };
   }, [viewportId]);
@@ -61,17 +65,33 @@ export function DicomViewport({ viewportId, seriesKey }: { viewportId: string; s
     if (!ready) return;
     const v = getViewport(viewportId);
     if (!v || !isStack(v)) return;
-    setLoadError(null);
-    if (!series) return;
+    if (!series) {
+      shownKey.current = null;
+      setLoadError(null);
+      return;
+    }
     let cancelled = false;
-    v.setStack(series.imageIds, 0)
-      .then(() => {
-        if (cancelled) return;
-        v.resetCamera();
-        v.render();
-        refreshInfo(viewportId);
-      })
-      .catch((e: unknown) => !cancelled && setLoadError(series.unsupported ?? describe(e)));
+    // More images of the series already shown have arrived: keep the reader's
+    // place and settings, and wait while they are drawing or playing a clip.
+    const busy = () => store.state.isInteractingWithTool || store.state.isMultiPartToolActive || !!cineState.get(viewportId)?.playing;
+    const show = async () => {
+      if (shownKey.current === series.key) {
+        while (!cancelled && busy()) await new Promise((resolve) => setTimeout(resolve, 300));
+        if (!cancelled) await growStack(viewportId, series.imageIds);
+        return;
+      }
+      if (cancelled) return;
+      setLoadError(null);
+      shownKey.current = series.key;
+      await v.setStack(series.imageIds, 0);
+      if (shownKey.current !== series.key) return;
+      v.resetCamera();
+      v.render();
+      refreshInfo(viewportId);
+    };
+    changes.current = changes.current.then(show).catch((e: unknown) => {
+      if (!cancelled) setLoadError(series.unsupported ?? describe(e));
+    });
     return () => {
       cancelled = true;
     };
