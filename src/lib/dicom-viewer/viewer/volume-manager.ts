@@ -124,12 +124,29 @@ export function orient3d(viewportId: string, view: "anterior" | "posterior" | "l
     inferior: { normal: [0, 0, -1], up: [0, 1, 0] },
   };
   const { normal, up } = dirs[view];
-  const camera = v.getCamera();
-  const focal = camera.focalPoint!;
-  const distance = Math.hypot(...camera.position!.map((p, i) => p - focal[i]!));
-  v.setCamera({ viewPlaneNormal: normal, viewUp: up, position: [focal[0] + normal[0] * distance, focal[1] + normal[1] * distance, focal[2] + normal[2] * distance] });
-  v.resetCamera({ resetPan: true, resetZoom: true, resetToCenter: true } as never);
-  v.setCamera({ viewPlaneNormal: normal, viewUp: up });
+  // Everything comes from the volume's own geometry, which is known as soon as
+  // the volume exists. Cornerstone's resetCamera() measures what is currently
+  // drawn instead; on a volume whose slices are still streaming in that is
+  // nothing, and the camera it computes shows a black view.
+  const bounds = (v.getDefaultActor?.()?.actor as { getBounds?: () => number[] } | undefined)?.getBounds?.();
+  if (!bounds || bounds.length < 6 || bounds.some((b) => !Number.isFinite(b)) || bounds[1]! <= bounds[0]!) return;
+  const [x0, x1, y0, y1, z0, z1] = bounds as [number, number, number, number, number, number];
+  const center: Types.Point3 = [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2];
+  const radius = Math.max(1, Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2);
+  const distance = 4 * radius;
+  // Fit the volume: its extent along the screen's up and right directions.
+  const right: Types.Point3 = [up[1] * normal[2] - up[2] * normal[1], up[2] * normal[0] - up[0] * normal[2], up[0] * normal[1] - up[1] * normal[0]];
+  const extent = (axis: Types.Point3) => Math.abs(axis[0]) * (x1 - x0) + Math.abs(axis[1]) * (y1 - y0) + Math.abs(axis[2]) * (z1 - z0);
+  const aspect = v.canvas.clientWidth > 0 && v.canvas.clientHeight > 0 ? v.canvas.clientWidth / v.canvas.clientHeight : 1;
+  const parallelScale = 1.05 * Math.max(extent(up) / 2, extent(right) / 2 / aspect);
+  v.setCamera({
+    viewPlaneNormal: normal,
+    viewUp: up,
+    focalPoint: center,
+    position: [center[0] + normal[0] * distance, center[1] + normal[1] * distance, center[2] + normal[2] * distance],
+    parallelScale,
+    clippingRange: [distance - 1.5 * radius, distance + 1.5 * radius],
+  });
   v.render();
 }
 
