@@ -4,6 +4,7 @@ import { metaData } from "@cornerstonejs/core";
 import { annotation } from "@cornerstonejs/tools";
 import { headerBytes } from "@/lib/dicom-viewer/dicom/metadata-provider";
 import { MPR_VIEWPORT_IDS, notify, seriesForViewport, viewportInfo, viewer } from "@/lib/dicom-viewer/state/viewer-state";
+import { isStillLoading } from "@/lib/dicom-viewer/state/series-status";
 import { LAYOUTS } from "@/lib/dicom-viewer/types/viewport";
 import { visibleCells } from "@/lib/dicom-viewer/viewer/actions";
 import { askText } from "@/lib/dicom-viewer/viewer/tool-manager";
@@ -25,7 +26,7 @@ function screenshotLines(withDetails: boolean) {
           series?.modality,
           series?.seriesNumber !== null && series?.seriesNumber !== undefined ? `Series ${series.seriesNumber}` : null,
           series?.seriesDescription,
-          series?.loading ? "Series still loading" : info ? `${series?.isMultiFrame ? "Frame" : "Image"} ${info.imageIndex + 1}/${info.imageCount}` : null,
+          series && isStillLoading(series, id, info) ? "Series still loading" : info ? `${series?.isMultiFrame ? "Frame" : "Image"} ${info.imageIndex + 1}/${info.imageCount}` : null,
           series?.missing ? `Incomplete: ${series.missing} missing` : null,
           info?.windowWidth !== null && info?.windowWidth !== undefined ? `W ${info.windowWidth} L ${info.windowCenter}` : null,
           info ? `Zoom ${(info.zoom * 100).toFixed(0)}%` : null,
@@ -128,8 +129,9 @@ function viewportCaption(viewportId: string) {
   const info = viewportInfo.get(viewportId);
   const plane = PLANE_TITLES[viewportId];
   // While a series is arriving its image numbers aren't final, so a report mustn't quote them.
-  const incomplete = series?.loading ? "series still loading" : series?.missing ? `incomplete series, ${series.missing} missing` : null;
-  const image = !series?.loading && info && info.imageCount > 0 && viewportId !== MPR_VIEWPORT_IDS.volume3d ? `image ${info.imageIndex + 1}/${info.imageCount}` : null;
+  const loading = !!series && isStillLoading(series, viewportId, info);
+  const incomplete = loading ? "series still loading" : series?.missing ? `incomplete series, ${series.missing} missing` : null;
+  const image = !loading && info && info.imageCount > 0 && viewportId !== MPR_VIEWPORT_IDS.volume3d ? `image ${info.imageIndex + 1}/${info.imageCount}` : null;
   return [plane, series?.modality, series?.seriesDescription, image, incomplete].filter(Boolean).join(" · ");
 }
 
