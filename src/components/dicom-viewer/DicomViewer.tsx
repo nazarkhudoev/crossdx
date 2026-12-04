@@ -68,6 +68,16 @@ export function DicomViewer({ source }: { source?: ViewerSource } = {}) {
     };
   }, []);
 
+  // The viewer fills the window exactly. Cornerstone briefly adds helper
+  // elements to the page (when drawing thumbnails, for one); if the page could
+  // scroll they would flash a scrollbar and shift the whole layout.
+  useEffect(() => {
+    const roots = [document.documentElement, document.body];
+    const before = roots.map((el) => el.style.overflow);
+    roots.forEach((el) => (el.style.overflow = "hidden"));
+    return () => roots.forEach((el, i) => (el.style.overflow = before[i]!));
+  }, []);
+
   // Panel and viewport sizes are remembered in this browser.
   useEffect(() => {
     viewer.set(loadPanes());

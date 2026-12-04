@@ -155,6 +155,52 @@ export async function growStack(viewportId: string, imageIds: string[]) {
   if (!v || !isStack(v)) return;
   const current = v.getImageIds();
   if (current.length === imageIds.length && current.every((id, i) => id === imageIds[i])) return;
+  // setStack paints the viewport black and shows the image with default
+  // settings before they are restored: keep what the reader sees on screen
+  // until the image is back exactly as it was.
+  const thaw = freezeFrame(v);
+  frozen.add(viewportId);
+  try {
+    await replaceStack(v, viewportId, imageIds);
+  } finally {
+    frozen.delete(viewportId);
+    refreshInfo(viewportId);
+    await thaw();
+  }
+}
+
+/** A copy of the viewport's picture laid over it; the returned function removes it once Cornerstone has drawn again. */
+function freezeFrame(v: Types.IStackViewport): () => Promise<void> {
+  const { canvas } = v;
+  if (!canvas.width || !canvas.height || !canvas.parentElement) return async () => {};
+  const still = document.createElement("canvas");
+  still.width = canvas.width;
+  still.height = canvas.height;
+  still.getContext("2d")?.drawImage(canvas, 0, 0);
+  still.setAttribute("aria-hidden", "true");
+  still.dataset.frozenFrame = "";
+  Object.assign(still.style, { position: "absolute", inset: "0", width: "100%", height: "100%", pointerEvents: "none" });
+  canvas.after(still);
+  return () =>
+    new Promise<void>((resolve) => {
+      const done = () => {
+        v.element.removeEventListener(Enums.Events.IMAGE_RENDERED, done);
+        clearTimeout(timer);
+        // One more frame, so the new picture is on screen before the copy goes.
+        requestAnimationFrame(() => {
+          still.remove();
+          resolve();
+        });
+      };
+      const timer = setTimeout(done, 1000);
+      v.element.addEventListener(Enums.Events.IMAGE_RENDERED, done);
+    });
+}
+
+/** Viewports whose overlay details mustn't change while their stack is replaced. */
+const frozen = new Set<string>();
+
+async function replaceStack(v: Types.IStackViewport, viewportId: string, imageIds: string[]) {
   const index = imageIds.indexOf(v.getCurrentImageId());
   if (index < 0) {
     await v.setStack(imageIds, 0);
@@ -173,7 +219,6 @@ export async function growStack(viewportId: string, imageIds: string[]) {
     v.setCamera({ viewUp, viewPlaneNormal, position, focalPoint, parallelScale });
   }
   v.render();
-  refreshInfo(viewportId);
 }
 
 export function sliceIndex(v: AnyViewport): { index: number; count: number } {
@@ -219,6 +264,7 @@ let raf: number | null = null;
 const dirty = new Set<string>();
 /** Coalesces overlay updates to one per animation frame. */
 export function refreshInfo(viewportId: string) {
+  if (frozen.has(viewportId)) return;
   dirty.add(viewportId);
   if (raf !== null) return;
   raf = requestAnimationFrame(() => {

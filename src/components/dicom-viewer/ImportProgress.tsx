@@ -8,7 +8,7 @@ export function ImportProgress() {
   const d = viewer.use((s) => s.downloading);
   if (d)
     return (
-      <div className="shrink-0 border-b border-white/10 px-3 py-2 text-[11px] text-zinc-300" role="status">
+      <div className="shrink-0 border-t border-white/10 px-3 py-2 text-[11px] text-zinc-300" role="status">
         <div className="flex justify-between">
           <span>Loading images…</span>
           <span className="tabular-nums">
@@ -24,7 +24,7 @@ export function ImportProgress() {
   const pct = p.total ? Math.round((p.processed / p.total) * 100) : 0;
   const seconds = (Date.now() - p.startedAt) / 1000;
   return (
-    <div className="shrink-0 border-b border-white/10 px-3 py-2 text-[11px] text-zinc-300" role="status" aria-live="polite">
+    <div className="shrink-0 border-t border-white/10 px-3 py-2 text-[11px] text-zinc-300" role="status" aria-live="polite">
       <div className="flex justify-between">
         <span>Reading files…</span>
         <span className="tabular-nums">
