@@ -4,6 +4,7 @@ import { metaData } from "@cornerstonejs/core";
 import { annotation } from "@cornerstonejs/tools";
 import { headerBytes } from "@/lib/dicom-viewer/dicom/metadata-provider";
 import { MPR_VIEWPORT_IDS, notify, seriesForViewport, viewportInfo, viewer } from "@/lib/dicom-viewer/state/viewer-state";
+import { splitFor } from "@/lib/dicom-viewer/state/panes";
 import { isStillLoading } from "@/lib/dicom-viewer/state/series-status";
 import { LAYOUTS } from "@/lib/dicom-viewer/types/viewport";
 import { visibleCells } from "@/lib/dicom-viewer/viewer/actions";
@@ -163,15 +164,14 @@ export async function exportToCaseReport(scope: "viewport" | "layout") {
     suggested = viewportCaption(id);
     render = () => viewportPng(id, [], true);
   } else {
-    const { tiles, columns, rows } = currentLayout();
+    const { tiles } = currentLayout();
     const shown = tiles.filter((t): t is NonNullable<LayoutTile> => !!t);
     const names = [...new Set(shown.map((t) => PLANE_TITLES[t.viewportId] ?? seriesForViewport(t.viewportId)?.seriesDescription).filter(Boolean))];
     const s = viewer.get();
     const layoutName = s.mode === "mpr" ? "MPR" : s.mode === "3d" ? "3D" : `${LAYOUTS[s.layout].label} layout`;
     suggested = [layoutName, names.join(", ")].filter(Boolean).join(" · ");
     const grid = document.querySelector("[data-viewport-grid]")?.getBoundingClientRect();
-    const cell = grid ? { width: grid.width / columns, height: grid.height / rows } : { width: 512, height: 512 };
-    render = () => layoutPng(tiles, columns, rows, cell);
+    render = () => layoutPng(tiles, splitFor(s.splits, s.mode, s.layout), grid ?? { width: 1024, height: 768 });
   }
   const title = await askText(suggested, { label: "Title for this image", action: capture.label });
   if (title === null) return;

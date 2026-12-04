@@ -4,6 +4,7 @@ import type { Study } from "../types/study";
 import type { CellState, LayoutId, ToolName, ViewerMode, ViewportInfo } from "../types/viewport";
 import type { MeasurementRow } from "../types/annotation";
 import type { ViewerSource } from "../types/source";
+import { DEFAULT_PANES, type Panes } from "./panes";
 import { createKeyedStore, createStore } from "./store";
 
 export const MAX_CELLS = 9;
@@ -12,7 +13,7 @@ export const MPR_VIEWPORT_IDS = { axial: "dv-mpr-axial", coronal: "dv-mpr-corona
 
 export type BlendMode = "composite" | "mip" | "minip" | "average";
 
-export interface ViewerState {
+export interface ViewerState extends Panes {
   studies: Study[];
   series: Record<string, Series>;
   importing: ImportProgress | null;
@@ -33,8 +34,6 @@ export interface ViewerState {
   slabThickness: number;
   preset3d: string;
   syncScroll: boolean;
-  leftOpen: boolean;
-  rightOpen: boolean;
   rightTab: "metadata" | "measurements";
   measurements: MeasurementRow[];
   showHelp: boolean;
@@ -61,8 +60,7 @@ export const viewer = createStore<ViewerState>({
   slabThickness: 0,
   preset3d: "CT-Bone",
   syncScroll: false,
-  leftOpen: true,
-  rightOpen: true,
+  ...DEFAULT_PANES,
   rightTab: "metadata",
   measurements: [],
   showHelp: false,

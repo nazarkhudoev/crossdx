@@ -27,6 +27,7 @@ export const SHORTCUTS: { keys: string; action: string }[] = [
   { keys: "F", action: "Fit to window" },
   { keys: "C", action: "Play / pause cine" },
   { keys: "M or double-click", action: "Maximise / restore viewport" },
+  { keys: "[ and ]", action: "Collapse / expand the left and right panels" },
   { keys: "1 / 2 / 4", action: "Layout 1×1 / 1×2 / 2×2" },
   { keys: "Delete", action: "Delete the selected measurement" },
   { keys: "Esc", action: "Cancel drawing, restore layout, close panels" },
@@ -89,6 +90,8 @@ export function installShortcuts(): () => void {
     else if (lower === "f") fitToWindow(id);
     else if (lower === "c") toggleCine(id);
     else if (lower === "m") toggleMaximize(id);
+    else if (key === "[") viewer.set({ leftOpen: !s.leftOpen });
+    else if (key === "]") viewer.set({ rightOpen: !s.rightOpen });
     else if (key === "1") setLayout("1x1");
     else if (key === "2") setLayout("1x2");
     else if (key === "4") setLayout("2x2");

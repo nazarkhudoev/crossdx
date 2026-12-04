@@ -6,6 +6,7 @@ import { ToolGroupManager, store } from "@cornerstonejs/tools";
 import { Maximize2, Minimize2 } from "lucide-react";
 import { cineState, viewer } from "@/lib/dicom-viewer/state/viewer-state";
 import { getEngine, ENGINE_ID } from "@/lib/dicom-viewer/viewer/rendering-engine";
+import { scheduleResize } from "@/lib/dicom-viewer/viewer/resize";
 import { STACK_GROUP } from "@/lib/dicom-viewer/viewer/tool-manager";
 import { getViewport, growStack, isStack, refreshInfo, watchViewport } from "@/lib/dicom-viewer/viewer/viewport-manager";
 import { assignSeries, setActiveViewport, stopCine, syncAfterLayout, toggleMaximize } from "@/lib/dicom-viewer/viewer/actions";
@@ -41,11 +42,8 @@ export function DicomViewport({ viewportId, seriesKey }: { viewportId: string; s
     engine.enableElement({ viewportId, element: el, type: Enums.ViewportType.STACK, defaultOptions: { background: [0, 0, 0] } });
     ToolGroupManager.getToolGroup(STACK_GROUP)?.addViewport(viewportId, ENGINE_ID);
     const unwatch = watchViewport(el, viewportId);
-    // Keep the camera on resize (maximise / restore, panels, window size), so the
-    // image, zoom and pan stay as the user left them.
-    const resize = new ResizeObserver(() => {
-      if (!engine.hasBeenDestroyed) engine.resize(true, true);
-    });
+    // Dividers, panels, maximise / restore and the window's own size.
+    const resize = new ResizeObserver(scheduleResize);
     resize.observe(el);
     setReady(true);
     syncAfterLayout();

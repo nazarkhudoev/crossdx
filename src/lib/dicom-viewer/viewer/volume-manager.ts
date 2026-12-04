@@ -111,6 +111,41 @@ export function setProjection(mode: BlendMode, slabThickness: number) {
   }
 }
 
+/** The volume's box in the patient, known as soon as the volume exists; null before that. */
+function volumeBounds(v: Types.IVolumeViewport) {
+  const bounds = (v.getDefaultActor?.()?.actor as { getBounds?: () => number[] } | undefined)?.getBounds?.();
+  if (!bounds || bounds.length < 6 || bounds.some((b) => !Number.isFinite(b)) || bounds[1]! <= bounds[0]!) return null;
+  return bounds as [number, number, number, number, number, number];
+}
+
+/** The parallel scale at which the whole volume fits a 3D view of this shape, seen from a direction. */
+export function fit3dScale(v: Types.IVolumeViewport, aspect: number, normal: Types.Point3, up: Types.Point3): number | null {
+  const bounds = volumeBounds(v);
+  if (!bounds || !(aspect > 0)) return null;
+  const [x0, x1, y0, y1, z0, z1] = bounds;
+  const right: Types.Point3 = [up[1] * normal[2] - up[2] * normal[1], up[2] * normal[0] - up[0] * normal[2], up[0] * normal[1] - up[1] * normal[0]];
+  const extent = (axis: Types.Point3) => Math.abs(axis[0]) * (x1 - x0) + Math.abs(axis[1]) * (y1 - y0) + Math.abs(axis[2]) * (z1 - z0);
+  return 1.05 * Math.max(extent(up) / 2, extent(right) / 2 / aspect);
+}
+
+/** The shape each 3D view was last fitted for. */
+const aspects = new WeakMap<object, number>();
+
+const aspectOf = (v: { canvas: HTMLCanvasElement }) => (v.canvas.clientWidth > 0 && v.canvas.clientHeight > 0 ? v.canvas.clientWidth / v.canvas.clientHeight : 0);
+
+/** After a 3D view changed shape: as much of the volume in view as before, relative to fitting it. */
+export function refit3d(v: Types.IVolumeViewport) {
+  const now = aspectOf(v);
+  const before = aspects.get(v);
+  if (!now) return;
+  aspects.set(v, now);
+  const { parallelScale, viewPlaneNormal, viewUp } = v.getCamera();
+  if (!before || !parallelScale || !viewPlaneNormal || !viewUp || Math.abs(now - before) < 0.001) return;
+  const was = fit3dScale(v, before, viewPlaneNormal, viewUp);
+  const fits = fit3dScale(v, now, viewPlaneNormal, viewUp);
+  if (was && fits) v.setCamera({ parallelScale: (parallelScale / was) * fits });
+}
+
 /** 3D camera to a standard direction. */
 export function orient3d(viewportId: string, view: "anterior" | "posterior" | "left" | "right" | "superior" | "inferior") {
   const v = getViewport(viewportId) as Types.IVolumeViewport | undefined;
@@ -128,17 +163,15 @@ export function orient3d(viewportId: string, view: "anterior" | "posterior" | "l
   // the volume exists. Cornerstone's resetCamera() measures what is currently
   // drawn instead; on a volume whose slices are still streaming in that is
   // nothing, and the camera it computes shows a black view.
-  const bounds = (v.getDefaultActor?.()?.actor as { getBounds?: () => number[] } | undefined)?.getBounds?.();
-  if (!bounds || bounds.length < 6 || bounds.some((b) => !Number.isFinite(b)) || bounds[1]! <= bounds[0]!) return;
-  const [x0, x1, y0, y1, z0, z1] = bounds as [number, number, number, number, number, number];
+  const bounds = volumeBounds(v);
+  if (!bounds) return;
+  const [x0, x1, y0, y1, z0, z1] = bounds;
   const center: Types.Point3 = [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2];
   const radius = Math.max(1, Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2);
   const distance = 4 * radius;
-  // Fit the volume: its extent along the screen's up and right directions.
-  const right: Types.Point3 = [up[1] * normal[2] - up[2] * normal[1], up[2] * normal[0] - up[0] * normal[2], up[0] * normal[1] - up[1] * normal[0]];
-  const extent = (axis: Types.Point3) => Math.abs(axis[0]) * (x1 - x0) + Math.abs(axis[1]) * (y1 - y0) + Math.abs(axis[2]) * (z1 - z0);
-  const aspect = v.canvas.clientWidth > 0 && v.canvas.clientHeight > 0 ? v.canvas.clientWidth / v.canvas.clientHeight : 1;
-  const parallelScale = 1.05 * Math.max(extent(up) / 2, extent(right) / 2 / aspect);
+  const aspect = aspectOf(v) || 1;
+  aspects.set(v, aspect);
+  const parallelScale = fit3dScale(v, aspect, normal, up)!;
   v.setCamera({
     viewPlaneNormal: normal,
     viewUp: up,

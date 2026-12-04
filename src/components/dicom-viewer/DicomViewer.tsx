@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { initCornerstone } from "@/lib/dicom-viewer/dicom/cornerstone-init";
 import { fromFileList } from "@/lib/dicom-viewer/dicom/file-sources";
+import { loadPanes, savePanes } from "@/lib/dicom-viewer/state/panes";
 import { viewer } from "@/lib/dicom-viewer/state/viewer-state";
 import { closeAll, importRemote, importSources } from "@/lib/dicom-viewer/viewer/actions";
 import type { ViewerSource } from "@/lib/dicom-viewer/types/source";
@@ -14,6 +15,7 @@ import { FileDropzone } from "./FileDropzone";
 import { MeasurementPanel } from "./MeasurementPanel";
 import { MetadataPanel } from "./MetadataPanel";
 import { SeriesBrowser } from "./SeriesBrowser";
+import { SidePanel } from "./SidePanel";
 import { ShortcutHelp } from "./ShortcutHelp";
 import { StatusBar } from "./StatusBar";
 import { TextPrompt } from "./TextPrompt";
@@ -34,8 +36,6 @@ export function DicomViewer({ source }: { source?: ViewerSource } = {}) {
   const empty = viewer.use((s) => s.studies.length === 0 && !s.importing && !s.downloading) && !source;
   // Covers the viewports only until the first images are there.
   const downloading = viewer.use((s) => (s.studies.length ? null : s.downloading));
-  const leftOpen = viewer.use((s) => s.leftOpen);
-  const rightOpen = viewer.use((s) => s.rightOpen);
   const rightTab = viewer.use((s) => s.rightTab);
   const measurementCount = viewer.use((s) => s.measurements.length);
 
@@ -65,6 +65,21 @@ export function DicomViewer({ source }: { source?: ViewerSource } = {}) {
     return () => {
       cancelled = true;
       cleanup.forEach((f) => f());
+    };
+  }, []);
+
+  // Panel and viewport sizes are remembered in this browser.
+  useEffect(() => {
+    viewer.set(loadPanes());
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const unsubscribe = viewer.subscribe(() => {
+      clearTimeout(timer);
+      timer = setTimeout(() => savePanes(viewer.get()), 400);
+    });
+    return () => {
+      unsubscribe();
+      clearTimeout(timer);
+      savePanes(viewer.get());
     };
   }, []);
 
@@ -106,9 +121,9 @@ export function DicomViewer({ source }: { source?: ViewerSource } = {}) {
     <div className="relative flex h-dvh flex-col overflow-hidden bg-zinc-950 text-zinc-200" data-dicom-viewer>
       <ViewerToolbar onOpenFiles={openFiles} onOpenFolder={openFolder} />
       <div className="flex min-h-0 flex-1">
-        <aside className={cx("shrink-0 border-r border-white/10 bg-zinc-925 bg-[#111317]", leftOpen ? "w-72" : "hidden")} aria-label="Series browser">
+        <SidePanel side="left" label="Series browser">
           <SeriesBrowser onOpenFolder={openFolder} />
-        </aside>
+        </SidePanel>
         <main className="relative min-w-0 flex-1 bg-black">
           <FileDropzone empty={empty} onOpenFiles={openFiles} onOpenFolder={openFolder} disabled={!!source}>
             <ViewportGrid />
@@ -127,7 +142,7 @@ export function DicomViewer({ source }: { source?: ViewerSource } = {}) {
             </div>
           )}
         </main>
-        <aside className={cx("flex shrink-0 flex-col border-l border-white/10 bg-[#111317]", rightOpen ? "w-80" : "hidden")} aria-label="Details">
+        <SidePanel side="right" label="Details" className="flex flex-col">
           <div className="flex h-9 shrink-0 border-b border-white/10 text-[12px]" role="tablist">
             {(
               [
@@ -148,7 +163,7 @@ export function DicomViewer({ source }: { source?: ViewerSource } = {}) {
             ))}
           </div>
           {rightTab === "metadata" ? <MetadataPanel /> : <MeasurementPanel />}
-        </aside>
+        </SidePanel>
       </div>
       <StatusBar />
       <ShortcutHelp />

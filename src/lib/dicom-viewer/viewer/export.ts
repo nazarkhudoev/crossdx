@@ -1,5 +1,6 @@
 import { wadouri } from "@cornerstonejs/dicom-image-loader";
 import { zip } from "fflate";
+import type { Split } from "../state/panes";
 import type { Series } from "../types/series";
 import type { Study } from "../types/study";
 import { getViewport } from "./viewport-manager";
@@ -91,27 +92,35 @@ export type LayoutTile = { viewportId: string; caption: string } | null;
 
 /**
  * PNG of a whole layout: each viewport as shown (with measurements), fitted
- * into its cell of a rows × columns grid with a caption. `cell` is the size of
- * one cell on screen in CSS pixels, which sets the cells' shape. Cells are at
- * least `minCellWidth` pixels wide, so a small window still gives a readable
- * image, and the whole image at most `maxWidth`, so it stays a sensible size.
+ * into its cell of the grid with a caption. `split` gives the columns and rows
+ * as fractions of `grid`, the grid's size on screen in CSS pixels, so the image
+ * is arranged as on screen. Cells are on average at least `minCellWidth` pixels
+ * wide, so a small window still gives a readable image, and the whole image at
+ * most `maxWidth`, so it stays a sensible size.
  */
-export async function layoutPng(tiles: LayoutTile[], columns: number, rows: number, cell: { width: number; height: number }, maxWidth = 2400, minCellWidth = 640): Promise<Blob | null> {
+export async function layoutPng(tiles: LayoutTile[], split: Split, grid: { width: number; height: number }, maxWidth = 2400, minCellWidth = 640): Promise<Blob | null> {
   const gap = 2;
-  const width = Math.max(1, cell.width);
-  const scale = Math.min(Math.max(window.devicePixelRatio || 1, minCellWidth / width), maxWidth / (width * columns));
-  const cw = Math.max(64, Math.round(cell.width * scale));
-  const ch = Math.max(64, Math.round(cell.height * scale));
+  const columns = split.columns.length;
+  const rows = split.rows.length;
+  const width = Math.max(1, grid.width);
+  const scale = Math.min(Math.max(window.devicePixelRatio || 1, (minCellWidth * columns) / width), maxWidth / width);
+  const widths = split.columns.map((f) => Math.max(64, Math.round(f * grid.width * scale)));
+  const heights = split.rows.map((f) => Math.max(64, Math.round(f * grid.height * scale)));
+  const before = (sizes: number[], i: number) => sizes.slice(0, i).reduce((a, b) => a + b + gap, 0);
   const out = document.createElement("canvas");
-  out.width = cw * columns + gap * (columns - 1);
-  out.height = ch * rows + gap * (rows - 1);
+  out.width = before(widths, columns) - gap;
+  out.height = before(heights, rows) - gap;
   const ctx = out.getContext("2d")!;
   ctx.fillStyle = "#27272a";
   ctx.fillRect(0, 0, out.width, out.height);
   let drawn = 0;
   for (let i = 0; i < columns * rows; i++) {
-    const x = (i % columns) * (cw + gap);
-    const y = Math.floor(i / columns) * (ch + gap);
+    const column = i % columns;
+    const row = Math.floor(i / columns);
+    const cw = widths[column]!;
+    const ch = heights[row]!;
+    const x = before(widths, column);
+    const y = before(heights, row);
     ctx.fillStyle = "#000";
     ctx.fillRect(x, y, cw, ch);
     const tile = tiles[i];

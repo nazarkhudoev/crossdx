@@ -1,7 +1,8 @@
 "use client";
 
-import { LayoutGrid } from "lucide-react";
+import { Equal, LayoutGrid } from "lucide-react";
 import { LAYOUTS, type LayoutId } from "@/lib/dicom-viewer/types/viewport";
+import { splitKey } from "@/lib/dicom-viewer/state/panes";
 import { viewer } from "@/lib/dicom-viewer/state/viewer-state";
 import { setLayout } from "@/lib/dicom-viewer/viewer/actions";
 import { Menu, MenuItem } from "./Menu";
@@ -22,10 +23,11 @@ const SHORTCUT: Partial<Record<LayoutId, string>> = { "1x1": "1", "1x2": "2", "2
 export function LayoutSelector() {
   const layout = viewer.use((s) => s.layout);
   const mode = viewer.use((s) => s.mode);
+  const resized = viewer.use((s) => splitKey(s.mode, s.layout) in s.splits);
   return (
     <Menu label={mode === "standard" ? LAYOUTS[layout].label : "Layout"} icon={<LayoutGrid className="size-4" />} title="Viewport layout">
-      {(close) =>
-        (Object.keys(LAYOUTS) as LayoutId[]).map((id) => (
+      {(close) => [
+        ...(Object.keys(LAYOUTS) as LayoutId[]).map((id) => (
           <MenuItem
             key={id}
             active={mode === "standard" && id === layout}
@@ -38,8 +40,21 @@ export function LayoutSelector() {
             <Preview id={id} />
             {LAYOUTS[id].label}
           </MenuItem>
-        ))
-      }
+        )),
+        <MenuItem
+          key="equal"
+          disabled={!resized}
+          onClick={() => {
+            viewer.set((s) => {
+              const { [splitKey(s.mode, s.layout)]: _removed, ...splits } = s.splits;
+              return { splits };
+            });
+            close();
+          }}
+        >
+          <Equal className="size-5 p-0.5" /> Make sizes equal
+        </MenuItem>,
+      ]}
     </Menu>
   );
 }

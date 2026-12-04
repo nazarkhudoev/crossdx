@@ -8,6 +8,7 @@ import { MPR_VIEWPORT_IDS, viewer } from "@/lib/dicom-viewer/state/viewer-state"
 import type { VolumeViewKind } from "@/lib/dicom-viewer/types/viewport";
 import { ENGINE_ID, getEngine } from "@/lib/dicom-viewer/viewer/rendering-engine";
 import { MPR_GROUP, VOLUME3D_GROUP } from "@/lib/dicom-viewer/viewer/tool-manager";
+import { scheduleResize } from "@/lib/dicom-viewer/viewer/resize";
 import { refreshInfo, watchViewport } from "@/lib/dicom-viewer/viewer/viewport-manager";
 import { setActiveViewport, toggleMaximize } from "@/lib/dicom-viewer/viewer/actions";
 import { setProjection, show3d, showMpr } from "@/lib/dicom-viewer/viewer/volume-manager";
@@ -49,8 +50,7 @@ export function VolumeViewportCell({ kind }: { kind: VolumeViewKind }) {
     const groupId = is3d ? VOLUME3D_GROUP : MPR_GROUP;
     ToolGroupManager.getToolGroup(groupId)?.addViewport(viewportId, ENGINE_ID);
     const unwatch = watchViewport(el, viewportId);
-    // Keep the camera on resize, so maximise / restore doesn't jump back to the centre slice.
-    const resize = new ResizeObserver(() => !engine.hasBeenDestroyed && engine.resize(true, true));
+    const resize = new ResizeObserver(scheduleResize);
     resize.observe(el);
     let cancelled = false;
     setError(null);
